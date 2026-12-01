@@ -217,7 +217,7 @@
                         </div>
                         
                         <div id="register-ui" class="mt-6 hidden text-center">
-                            <p class="text-sm text-gray-500 mb-2">เลือกรายชื่อนักเรียนเพื่อสแกนและบันทึกใบหน้า</p>
+                            <p class="text-sm text-gray-500 mb-2">เลือกรายชื่อนักเรียนเพื่อสแกนและบันทึกใบหน้า (ระบบจะเก็บ 3 มุมมองอัตโนมัติ)</p>
                             <select id="student-select" class="w-full max-w-md p-3 border-2 border-gray-200 rounded-xl mb-4 text-center font-medium focus:border-indigo-500 focus:ring-0">
                                 <option value="">-- กำลังโหลดรายชื่อ --</option>
                             </select>
@@ -500,7 +500,6 @@
 
                     <!-- ตารางรวมรายวิชา Level 1 -->
                     <div id="summary-subject-container" class="overflow-x-auto rounded-xl border border-gray-200 print:overflow-visible print:border-none">
-                        <!-- โค้ดของตารางสรุปสถิติแยกตามรายวิชา ถูกย้ายมาที่นี่ -->
                         <table class="w-full text-left text-sm md:text-base border-collapse whitespace-nowrap min-w-[700px]">
                             <thead class="bg-gray-50 text-gray-700">
                                 <tr>
@@ -639,7 +638,6 @@
 
                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 no-print">
                         <div class="flex flex-col w-full md:w-auto">
-                            <!-- ข้อความหัวข้อห้ามตัดคำ -->
                             <h2 class="text-xl md:text-2xl font-bold flex items-center whitespace-nowrap">
                                 <i class="fa-solid fa-triangle-exclamation mr-2 text-red-500"></i>วิเคราะห์นักเรียนกลุ่มเสี่ยง
                             </h2>
@@ -1003,13 +1001,13 @@
         let globalMajorsList = []; 
         let globalTeacherMap = {}; 
         
-        let currentRiskData = []; // เพิ่มตัวแปรสำหรับเก็บข้อมูลกลุ่มเสี่ยงเพื่อส่งออก
+        let currentRiskData = [];
 
-        // 🟢 ตัวแปรส่วนแสดงผลชื่อ/โลโก้สถานศึกษา
+        // ตัวแปรส่วนแสดงผลชื่อ/โลโก้สถานศึกษา
         let globalSchoolName = "วิทยาลัยการอาชีพนครสวรรค์";
         let globalSchoolLogo = "https://img2.pic.in.th/NICE-Logo.png";
         
-        // --- 🟢 ค่าเริ่มต้นสำหรับเกณฑ์คะแนนความเสี่ยง (Risk Config) ---
+        // ค่าเริ่มต้นสำหรับเกณฑ์คะแนนความเสี่ยง (Risk Config)
         let riskConfig = {
             weightAbsent: 20,
             weightLate: 10,
@@ -1017,7 +1015,6 @@
             thresholdWarning: 30,
             thresholdCritical: 60
         };
-        // โหลดค่าจาก LocalStorage ถ้ามี
         if (localStorage.getItem('smartAttRiskConfig')) {
             riskConfig = JSON.parse(localStorage.getItem('smartAttRiskConfig'));
         }
@@ -1025,7 +1022,7 @@
         let faceMatcher = null;
         let scanInterval = null;
         let currentMode = 'idle'; 
-        let currentFacingMode = 'user'; // โหมดกล้องเริ่มต้น
+        let currentFacingMode = 'user';
         let isAdminLoggedIn = false;
         let isModelsLoaded = false;
         let loadingModelsPromise = null;
@@ -1033,12 +1030,12 @@
         const checkedInStudents = new Set(); 
         let attendanceCount = 0; 
         const duplicateCooldown = new Map(); 
-        const actionStatus = new Map(); // เก็บสถานะการอ้าปาก
+        const actionStatus = new Map(); // เก็บสถานะการพยักหน้า (basePitch, hasNoddedDown, passed)
 
         const video = document.getElementById('video');
         const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
 
-        // 🟢 ฟังก์ชันเสียงขานชื่อ (TTS) 
+        // ฟังก์ชันเสียงขานชื่อ (TTS) 
         function speakText(text) {
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
@@ -1050,7 +1047,7 @@
             }
         }
 
-        // 🟢 ฟังก์ชันเชื่อมต่อ Supabase Database & Storage (แทน Google Apps Script API)
+        // ฟังก์ชันเชื่อมต่อ Supabase Database & Storage (แทน Google Apps Script API)
         async function gasAPI(action, payload = {}) {
             if (!SUPABASE_URL || SUPABASE_URL.includes("YOUR_PROJECT_ID") || !SUPABASE_KEY || SUPABASE_KEY.includes("YOUR_SUPABASE_ANON_KEY")) {
                 Swal.fire('ข้อผิดพลาด', 'กรุณานำ SUPABASE_URL และ SUPABASE_KEY จากโปรเจกต์ Supabase มาใส่ในโค้ดก่อนใช้งาน', 'error');
@@ -1451,13 +1448,26 @@
         }
 
         // ==========================================
-        // LIVENESS DETECTION (Mouth Opening Transition)
+        // LIVENESS DETECTION (Head Nod Detection)
         // ==========================================
-        function getMouthOpenRatio(landmarks) {
-            const mouth = landmarks.getMouth();
-            const vertical = Math.hypot(mouth[14].x - mouth[18].x, mouth[14].y - mouth[18].y);
-            const horizontal = Math.hypot(mouth[0].x - mouth[6].x, mouth[0].y - mouth[6].y);
-            return vertical / horizontal;
+        function getHeadPitchRatio(landmarks) {
+            const nose = landmarks.getNose();
+            const leftEye = landmarks.getLeftEye();
+            const rightEye = landmarks.getRightEye();
+            const jaw = landmarks.getJawOutline();
+
+            // คำนวณจุดกึ่งกลางระหว่างดวงตาทั้งสองข้าง
+            const eyeCenterY = (leftEye[0].y + leftEye[3].y + rightEye[0].y + rightEye[3].y) / 4;
+            // ตำแหน่งปลายจมูก (จุดที่ 3 ของ nose landmarks)
+            const noseTipY = nose[3].y;
+            // ตำแหน่งปลายคาง (จุดที่ 8 ของ jaw landmarks)
+            const chinY = jaw[8].y;
+
+            const faceHeight = chinY - eyeCenterY;
+            if (faceHeight <= 0) return 0.5;
+
+            // อัตราส่วนตำแหน่งจมูกเทียบกับความสูงใบหน้า (ก้มหน้าค่าจะสูงขึ้น, เงยหน้าค่าจะต่ำลง)
+            return (noseTipY - eyeCenterY) / faceHeight;
         }
 
         function updateClock() {
@@ -1504,13 +1514,12 @@
             });
         }
         
-        // 🟢 ฟังก์ชันสำหรับอัปเดต UI ส่วนของชื่อสถานศึกษาและโลโก้
+        // ฟังก์ชันสำหรับอัปเดต UI ส่วนของชื่อสถานศึกษาและโลโก้
         function updateSchoolNameUI(name) {
             globalSchoolName = name;
             document.getElementById('nav-school-name').innerText = name;
             document.getElementById('footer-school-name').innerText = name;
             
-            // อัปเดตส่วนหัวสำหรับสั่งพิมพ์ PDF ทั้งหมด
             const printHeaders = document.querySelectorAll('.print-school-name-display');
             printHeaders.forEach(el => {
                 el.innerText = name;
@@ -1521,7 +1530,6 @@
             globalSchoolLogo = logoUrl;
             document.getElementById('nav-school-logo').src = logoUrl;
             
-            // อัปเดตส่วน Preview ในหน้าตั้งค่าถ้ามี
             const previewEl = document.getElementById('setting-logo-preview');
             const iconEl = document.getElementById('setting-logo-icon');
             if (previewEl && iconEl && logoUrl) {
@@ -1548,13 +1556,11 @@
             try {
                 const statusEl = document.getElementById('global-status');
                 
-                // โหลดการตั้งค่าระบบก่อน (ชื่อโรงเรียน, โลโก้)
                 statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-down fa-spin mr-2"></i>กำลังดึงข้อมูลการตั้งค่า...';
                 await loadSystemSettings();
                 
                 statusEl.innerHTML = '<i class="fa-solid fa-database fa-spin mr-2"></i>กำลังโหลดข้อมูลระบบรวดเดียว...';
                 
-                // 🚀 ดึงข้อมูลหลักทั้งหมดในคำสั่งเดียว เพื่อให้เร็วขึ้นหลายเท่าและลด Error การบล็อกของ Google
                 const initialRes = await gasAPI('getInitialData');
                 if (initialRes && initialRes.success) {
                     studentsList = initialRes.data.students || [];
@@ -1566,7 +1572,6 @@
                     updateDropdown();
                 }
                 
-                // อัปเดต Label การตั้งค่า Risk เบื้องต้น
                 document.getElementById('lbl-weight-absent').innerText = riskConfig.weightAbsent;
                 document.getElementById('lbl-weight-late').innerText = riskConfig.weightLate;
                 document.getElementById('lbl-weight-leave').innerText = riskConfig.weightLeave;
@@ -1578,7 +1583,7 @@
                 
                 switchView('public'); 
 
-                // 🟢 เริ่มโหลดโมเดล AI เบื้องหลัง (Background Loading) อย่างเงียบๆ หลังจากเปิดหน้าเว็บเสร็จ (User ไม่ต้องรอ)
+                // โหลดโมเดล AI เบื้องหลังอย่างเงียบๆ
                 loadingModelsPromise = Promise.all([
                     faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
                     faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
@@ -1596,7 +1601,7 @@
                     icon: 'error',
                     title: 'เชื่อมต่อฐานข้อมูลล้มเหลว',
                     text: e.message || e,
-                    footer: 'กรุณาตรวจสอบค่า SUPABASE_URL และ SUPABASE_KEY ในโค้ด และตรวจสอบการปิด RLS บนตาราง Supabase'
+                    footer: 'กรุณาตรวจสอบค่า SUPABASE_URL และ SUPABASE_KEY ในโค้ด และตรวจสอบสิทธิ์ RLS บนตาราง Supabase'
                 });
             }
         };
@@ -1638,9 +1643,7 @@
                 select.innerHTML = '<option value="">-- กรุณาเลือกรายวิชา --</option>';
                 
                 const now = new Date();
-                const currentDay = now.getDay(); // 0(อาทิตย์)-6(เสาร์)
-                
-                // 🟢 คำนวณเวลาปัจจุบันเป็น "นาทีรวม" เพื่อให้เช็คข้ามชั่วโมงได้แม่นยำ
+                const currentDay = now.getDay();
                 const currentTotalMinutes = (now.getHours() * 60) + now.getMinutes();
                 
                 let autoSelectedSubjId = null;
@@ -1652,23 +1655,20 @@
                     let isVisible = false;
                     let hasSchedule = false;
 
-                    // ตรวจสอบตารางสอน
                     if (s[4]) {
                         try {
                             let schedules = JSON.parse(s[4]);
                             if (Array.isArray(schedules) && schedules.length > 0) {
                                 hasSchedule = true;
                                 for (let sc of schedules) {
-                                    // 🟢 แปลงเวลาเริ่ม/สิ้นสุด ของตารางเรียนให้เป็น "นาทีรวม"
                                     const [startH, startM] = sc.start.split(':').map(Number);
                                     const [endH, endM] = sc.end.split(':').map(Number);
                                     
                                     const startTotalMinutes = (startH * 60) + startM;
                                     const endTotalMinutes = (endH * 60) + endM;
                                     
-                                    // เปรียบเทียบด้วยตัวเลขนาทีรวม
                                     if (sc.day === currentDay && currentTotalMinutes >= startTotalMinutes && currentTotalMinutes <= endTotalMinutes) {
-                                        isVisible = true; // อยู่ในช่วงเวลาสอน
+                                        isVisible = true;
                                         break;
                                     }
                                 }
@@ -1676,24 +1676,20 @@
                         } catch(e) {}
                     }
 
-                    // ถ้ารายวิชาไม่ได้กำหนดตารางสอนไว้ ให้แสดงเป็นค่าเริ่มต้น เพื่อป้องกันการเข้าไม่ถึง
                     if (!hasSchedule) {
                         isVisible = true;
                     }
 
-                    // แสดงเฉพาะวิชาที่ isVisible เป็น true (อยู่ในเวลา หรือ ไม่ได้ตั้งตาราง)
                     if (isVisible) {
                         visibleCount++;
                         select.innerHTML += `<option value="${s[0]}">${s[0]} - ${s[1]} (${studentCount} คน)</option>`;
                         
-                        // ระบบเลืออกวิชาอัตโนมัติ (ให้ความสำคัญกับวิชาที่มีตารางสอนและตรงเวลาปัจจุบันก่อน)
                         if (!autoSelectedSubjId && hasSchedule) {
                             autoSelectedSubjId = s[0];
                         }
                     }
                 });
                 
-                // หากไม่มีรายวิชาไหนอยู่ในช่วงเวลานี้เลย
                 if (visibleCount === 0) {
                     select.innerHTML = '<option value="">-- ไม่มีรายวิชาที่สอนในเวลานี้ --</option>';
                 } else if (autoSelectedSubjId) {
@@ -1812,7 +1808,6 @@
                 Swal.fire({ icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 1500, showConfirmButton: false });
                 hideLoginModal(); 
                 
-                // อัปเดตข้อมูลผู้ใช้งานและ Badge
                 document.getElementById('display-admin-name').innerText = res.user.name;
                 document.getElementById('welcome-teacher-name').innerText = res.user.name;
                 
@@ -1828,7 +1823,6 @@
                 userBox.value = '';
                 passBox.value = '';
 
-                // บังคับเปลี่ยน View ตาม Role ทันที
                 if (loggedInUser.role === 'ผู้ดูแลระบบ') {
                     document.getElementById('btn-nav-admin').innerHTML = '<i class="fa-solid fa-chart-pie text-xl sm:text-base"></i> <span class="hidden sm:inline ml-1">เมนูจัดการระบบ</span>';
                     document.getElementById('btn-nav-admin').classList.remove('hidden');
@@ -1979,9 +1973,7 @@
             setAdminTab('summary');
         }
         
-        // 🟢 ฟังก์ชันสำหรับหน้า Risk Analysis
         function openRiskTab() {
-            // ดึงค่าวันที่ย้อนหลัง 30 วันเป็นค่าเริ่มต้น
             const endDate = document.getElementById('dash-end-date').value || new Date().toISOString().split('T')[0];
             const startDateObj = new Date(endDate);
             startDateObj.setDate(startDateObj.getDate() - 30);
@@ -1992,7 +1984,6 @@
             
             setAdminTab('risk');
             
-            // สั่งประมวลผลทันทีที่เปิดแท็บ
             setTimeout(() => {
                 fetchRiskData();
             }, 100);
@@ -2163,7 +2154,7 @@
             }
 
             riskList.sort((a, b) => b.score - a.score);
-            currentRiskData = riskList; // เก็บข้อมูลลงตัวแปรสำหรับส่งออก
+            currentRiskData = riskList;
 
             if(riskList.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="8" class="text-center py-10 text-green-600 font-bold text-lg"><i class="fa-solid fa-shield-check text-3xl mb-3 block"></i>ยอดเยี่ยม!<br>ไม่พบนักเรียนกลุ่มเสี่ยง (คะแนนถึงเกณฑ์) ในช่วงเวลานี้</td></tr>`;
@@ -2279,7 +2270,6 @@
         async function ensureModelsLoaded() {
             if (isModelsLoaded) return;
             
-            // ถ้าระบบหลังบ้านยังโหลด AI ไม่เสร็จ ให้ขึ้นป๊อปอัปให้รอ
             Swal.fire({
                 title: 'กำลังเตรียมระบบ AI...',
                 text: 'กำลังโหลดข้อมูลโมเดลเพื่อประมวลผลใบหน้า กรุณารอสักครู่...',
@@ -2344,7 +2334,7 @@
                 document.getElementById('cam-title').innerText = "ลงทะเบียนใบหน้าใหม่";
                 actionStatus.clear();
                 
-                await ensureModelsLoaded(); // เช็คว่า AI โหลดเสร็จหรือยังก่อนเปิดกล้อง
+                await ensureModelsLoaded();
                 startVideo(); 
                 
             } else if (mode === 'checkin') {
@@ -2357,10 +2347,10 @@
                 }
                 if(btnSwitchCam) btnSwitchCam.classList.remove('hidden');
                 document.getElementById('checkin-ui').classList.remove('hidden');
-                document.getElementById('cam-title').innerText = "มองกล้องเพื่อเช็คชื่อ";
+                document.getElementById('cam-title').innerText = "มองกล้องและพยักหน้าเพื่อเช็คชื่อ";
                 actionStatus.clear();
                 
-                await ensureModelsLoaded(); // เช็คว่า AI โหลดเสร็จหรือยังก่อนเปิดกล้อง
+                await ensureModelsLoaded();
                 await setupFaceMatcher(); 
             }
         }
@@ -2390,7 +2380,11 @@
         }
 
         function stopCamera() {
-            if (scanInterval) clearInterval(scanInterval);
+            if (scanInterval) {
+                clearInterval(scanInterval);
+                clearTimeout(scanInterval);
+                scanInterval = null;
+            }
             if (video.srcObject) {
                 video.srcObject.getTracks().forEach(track => track.stop());
                 video.srcObject = null;
@@ -2405,30 +2399,57 @@
 
             if (!studentId) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกรายชื่อนักเรียน', 'warning');
 
-            regMsg.innerText = "กำลังสแกนใบหน้า...";
+            const descriptors = [];
+            const steps = [
+                "ขั้นตอนที่ 1/3: กรุณามองตรงที่กล้อง...",
+                "ขั้นตอนที่ 2/3: กรุณาเอียงหน้าซ้ายเล็กน้อย...",
+                "ขั้นตอนที่ 3/3: กรุณาเอียงหน้าขวาเล็กน้อย..."
+            ];
+
             regMsg.className = "mt-4 font-bold text-indigo-600 animate-pulse";
 
-            const detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-            
-            if (!detection) {
-                regMsg.innerText = "❌ ตรวจไม่พบใบหน้า กรุณามองกล้องให้ชัดเจน";
-                regMsg.className = "mt-4 font-bold text-red-600";
-                return;
+            for (let i = 0; i < 3; i++) {
+                regMsg.innerText = steps[i];
+                if (i > 0) await new Promise(r => setTimeout(r, 900));
+
+                let detection = null;
+                for (let attempt = 0; attempt < 5; attempt++) {
+                    detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+                    if (detection) break;
+                    await new Promise(r => setTimeout(r, 200));
+                }
+
+                if (!detection) {
+                    regMsg.innerText = `❌ ตรวจไม่พบใบหน้าใน${steps[i].split(':')[0]} กรุณาลองใหม่อีกครั้ง`;
+                    regMsg.className = "mt-4 font-bold text-red-600";
+                    return;
+                }
+                descriptors.push(detection.descriptor);
             }
 
-            const descriptorArray = Array.from(detection.descriptor);
+            // คำนวณค่าเฉลี่ย Vector (128 มิติ) จากทั้ง 3 มุมมองเพื่อความแม่นยำสูงสุด
+            const avgDescriptor = new Float32Array(128);
+            for (let d = 0; d < 128; d++) {
+                let sum = 0;
+                for (let s = 0; s < descriptors.length; s++) {
+                    sum += descriptors[s][d];
+                }
+                avgDescriptor[d] = sum / descriptors.length;
+            }
+
+            const descriptorArray = Array.from(avgDescriptor);
             const descriptorStr = JSON.stringify(descriptorArray);
-            regMsg.innerText = "กำลังบันทึกข้อมูลลงฐานข้อมูล...";
+            regMsg.innerText = "กำลังบันทึกข้อมูลใบหน้าเฉลี่ย 3 มุมมองลงฐานข้อมูล...";
             
             const res = await gasAPI('registerFace', { studentId: studentId, descriptor: descriptorStr });
             
             if (res.success) {
-                regMsg.innerText = "✅ ลงทะเบียนสำเร็จ!";
+                regMsg.innerText = "✅ ลงทะเบียนใบหน้า (3 มุมมอง) สำเร็จ!";
                 regMsg.className = "mt-4 font-bold text-green-600";
                 const student = studentsList.find(s => s.id === studentId);
                 if(student) student.descriptor = descriptorStr;
                 updateDropdown();
-                Swal.fire('สำเร็จ', 'บันทึกใบหน้าเรียบร้อย', 'success');
+                Swal.fire('สำเร็จ', 'บันทึกข้อมูลใบหน้าความแม่นยำสูงเรียบร้อยแล้ว', 'success');
             } else {
                 regMsg.innerText = "❌ บันทึกไม่สำเร็จ: " + res.error;
                 regMsg.className = "mt-4 font-bold text-red-600";
@@ -2437,12 +2458,21 @@
 
         async function setupFaceMatcher() {
             const resultBox = document.getElementById('result-box');
-            resultBox.innerHTML = `<p class="text-gray-600 text-lg">กำลังเตรียมข้อมูลใบหน้าสำหรับการเช็คชื่อ...</p>`;
+            resultBox.innerHTML = `<p class="text-gray-600 text-lg">กำลังเตรียมข้อมูลใบหน้าเฉพาะนักเรียนในรายวิชานี้...</p>`;
             
-            const registeredStudents = studentsList.filter(s => s.descriptor);
+            // กรองเฉพาะนักเรียนที่มีรายชื่อในวิชานี้ และลงทะเบียนใบหน้าแล้ว
+            let targetStudents = studentsList;
+            if (activeSubject && activeSubjectStudents.length > 0) {
+                targetStudents = studentsList.filter(s => activeSubjectStudents.includes(s.id));
+            } else if (activeSubject && activeSubjectStudents.length === 0) {
+                resultBox.innerHTML = `<p class="text-red-500 font-bold">รายวิชานี้ยังไม่มีรายชื่อนักเรียนลงทะเบียน</p>`;
+                return;
+            }
+
+            const registeredStudents = targetStudents.filter(s => s.descriptor);
             
             if (registeredStudents.length === 0) {
-                resultBox.innerHTML = `<p class="text-red-500 font-bold">ยังไม่มีนักเรียนคนใดลงทะเบียนใบหน้า กรุณาลงทะเบียนก่อน</p>`;
+                resultBox.innerHTML = `<p class="text-red-500 font-bold">ยังไม่มีนักเรียนในรายวิชานี้ลงทะเบียนใบหน้า กรุณาลงทะเบียนก่อน</p>`;
                 return;
             }
 
@@ -2453,7 +2483,7 @@
 
             faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.45); 
             
-            resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+            resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! (โหลดข้อมูล ${registeredStudents.length} คน) กรุณามองกล้องและพยักหน้า</p>`;
             
             startVideo(() => { startDetection(); });
         }
@@ -2469,97 +2499,115 @@
             const displaySize = { width: video.videoWidth, height: video.videoHeight };
             faceapi.matchDimensions(canvas, displaySize);
 
-            if (scanInterval) clearInterval(scanInterval);
+            if (scanInterval) {
+                clearInterval(scanInterval);
+                clearTimeout(scanInterval);
+            }
 
-            scanInterval = setInterval(async () => {
-                if(currentMode !== 'checkin' || !faceMatcher || !video.srcObject) return;
+            // ใช้ Recursive setTimeout แทน setInterval เพื่อรอให้ประมวลผลเฟรมก่อนหน้าเสร็จก่อน (ป้องกันค้างบนมือถือ)
+            async function processFrame() {
+                if (currentMode !== 'checkin' || !faceMatcher || !video.srcObject) return;
 
-                const options = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
-                const detections = await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
-                const resizedDetections = faceapi.resizeResults(detections, displaySize);
-                
-                canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-                
-                const results = resizedDetections.map(d => faceMatcher.findBestMatch(d.descriptor));
-                
-                results.forEach((result, i) => {
-                    const box = resizedDetections[i].detection.box;
-                    const landmarks = resizedDetections[i].landmarks; 
-                    let label = result.label;
-                    let boxColor = 'red';
+                try {
+                    const options = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
+                    const detections = await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
+                    const resizedDetections = faceapi.resizeResults(detections, displaySize);
+                    
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    
+                    const results = resizedDetections.map(d => faceMatcher.findBestMatch(d.descriptor));
+                    
+                    results.forEach((result, i) => {
+                        const box = resizedDetections[i].detection.box;
+                        const landmarks = resizedDetections[i].landmarks; 
+                        let label = result.label;
+                        let boxColor = 'red';
 
-                    if (label !== 'unknown') {
-                        const [id, name] = label.split('|');
-                        let displayLabel = name; 
-                        
-                        if (!actionStatus.has(id)) {
-                            actionStatus.set(id, { mouthWasClosed: false, passed: false });
-                        }
+                        if (label !== 'unknown') {
+                            const [id, name] = label.split('|');
+                            let displayLabel = name; 
+                            
+                            if (!actionStatus.has(id)) {
+                                actionStatus.set(id, { basePitch: null, hasNoddedDown: false, passed: false });
+                            }
 
-                        let liveness = actionStatus.get(id);
-                        let mar = getMouthOpenRatio(landmarks);
+                            let liveness = actionStatus.get(id);
+                            let pitch = getHeadPitchRatio(landmarks);
 
-                        if (!liveness.passed) {
-                            if (!liveness.mouthWasClosed) {
-                                if (mar < 0.12) {
-                                    liveness.mouthWasClosed = true;
-                                } else {
-                                    boxColor = '#f59e0b';
-                                    displayLabel = "กรุณาทำหน้าปกติ (หุบปาก)";
-                                    if (!checkedInStudents.has(id)) {
-                                        document.getElementById('result-box').innerHTML = `
-                                            <div class="w-full text-center bg-orange-50 p-4 rounded-xl border border-orange-200 shadow-sm">
-                                                <p class="text-orange-600 text-lg font-bold animate-pulse">👀 คุณ ${name}</p>
-                                                <p class="text-gray-600 font-medium mt-1">กรุณามองกล้องทำหน้าปกติ (หุบปาก) ก่อนสแกน</p>
-                                            </div>
-                                        `;
+                            if (liveness.basePitch === null) {
+                                liveness.basePitch = pitch;
+                            }
+
+                            if (!liveness.passed) {
+                                const pitchDiff = pitch - liveness.basePitch;
+
+                                // ขั้นตอนที่ 1: ตรวจจับจังหวะก้มหน้าลง (ค่า pitch เพิ่มขึ้นจากฐาน >= 0.045)
+                                if (!liveness.hasNoddedDown) {
+                                    if (pitchDiff > 0.045) {
+                                        liveness.hasNoddedDown = true;
+                                    } else {
+                                        if (pitch < liveness.basePitch) {
+                                            liveness.basePitch = pitch;
+                                        }
+                                        boxColor = '#f59e0b';
+                                        displayLabel = "กรุณาพยักหน้า 1 ครั้ง...";
+                                        if (!checkedInStudents.has(id)) {
+                                            document.getElementById('result-box').innerHTML = `
+                                                <div class="w-full text-center bg-orange-50 p-4 rounded-xl border border-orange-200 shadow-sm">
+                                                    <p class="text-orange-600 text-lg font-bold animate-pulse">🙇‍♂️ คุณ ${name}</p>
+                                                    <p class="text-gray-600 font-medium mt-1">กรุณา <b>"พยักหน้า (ก้มแล้วเงย)"</b> 1 ครั้งเพื่อยืนยันตัวตน</p>
+                                                </div>
+                                            `;
+                                        }
                                     }
-                                }
-                            } else {
-                                if (mar > 0.15) {
-                                    liveness.passed = true;
                                 } else {
-                                    boxColor = '#f59e0b';
-                                    displayLabel = "รอการอ้าปาก...";
-                                    if (!checkedInStudents.has(id)) {
-                                        document.getElementById('result-box').innerHTML = `
-                                            <div class="w-full text-center bg-orange-50 p-4 rounded-xl border border-orange-200 shadow-sm">
-                                                <p class="text-orange-600 text-lg font-bold animate-pulse">🗣️ คุณ ${name}</p>
-                                                <p class="text-gray-600 font-medium mt-1">กรุณา <b>"อ้าปาก"</b> 1 ครั้งเพื่อยืนยันตัวตน</p>
-                                            </div>
-                                        `;
+                                    // ขั้นตอนที่ 2: ตรวจจับจังหวะเงยหน้ากลับขึ้นมาระดับปกติ
+                                    if (pitchDiff < 0.025) {
+                                        liveness.passed = true;
+                                    } else {
+                                        boxColor = '#3b82f6';
+                                        displayLabel = "เงยหน้าขึ้นระดับปกติ...";
                                     }
                                 }
                             }
+
+                            if (liveness.passed) {
+                                boxColor = '#10b981';
+                                displayLabel = name; 
+                                triggerAttendance(id, name);
+                            }
+                            
+                            label = displayLabel; 
+                        } else {
+                            label = "ไม่พบข้อมูลในวิชานี้";
                         }
 
-                        if (liveness.passed) {
-                            boxColor = '#10b981';
-                            displayLabel = name; 
-                            triggerAttendance(id, name);
+                        let drawBoxConfig;
+                        if (currentFacingMode === 'user') {
+                            drawBoxConfig = {
+                                x: displaySize.width - (box.x + box.width),
+                                y: box.y,
+                                width: box.width,
+                                height: box.height
+                            };
+                        } else {
+                            drawBoxConfig = box; 
                         }
-                        
-                        label = displayLabel; 
-                    } else {
-                        label = "ไม่พบข้อมูล";
-                    }
 
-                    let drawBoxConfig;
-                    if (currentFacingMode === 'user') {
-                        drawBoxConfig = {
-                            x: displaySize.width - (box.x + box.width),
-                            y: box.y,
-                            width: box.width,
-                            height: box.height
-                        };
-                    } else {
-                        drawBoxConfig = box; 
-                    }
+                        const drawBox = new faceapi.draw.DrawBox(drawBoxConfig, { label: label, boxColor: boxColor });
+                        drawBox.draw(canvas);
+                    });
+                } catch (err) {
+                    console.warn("Frame detection skipped:", err);
+                }
 
-                    const drawBox = new faceapi.draw.DrawBox(drawBoxConfig, { label: label, boxColor: boxColor });
-                    drawBox.draw(canvas);
-                });
-            }, 150); 
+                if (currentMode === 'checkin' && video.srcObject) {
+                    scanInterval = setTimeout(processFrame, 100);
+                }
+            }
+
+            processFrame();
         }
 
         async function triggerAttendance(id, name) {
@@ -2591,7 +2639,7 @@
                             title: 'ไม่มีชื่อในวิชานี้',
                             html: `<b>${id}</b><br>${studentInfo.name}`
                         });
-                        resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+                        resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
                     }
                     return; 
                 }
@@ -2613,7 +2661,7 @@
                         html: `<b>${id}</b><br>${studentInfo.name}`
                     });
                     
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
 
                     const emptyListMsg = document.getElementById('empty-list-msg');
                     if(emptyListMsg) emptyListMsg.style.display = 'none';
@@ -2645,7 +2693,7 @@
                         title: 'เช็คชื่อซ้ำ',
                         html: `<b>${studentInfo.name}</b><br><span class="text-sm text-gray-500">บันทึกข้อมูลไปแล้วในวันนี้</span>`
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
                 } else {
                     checkedInStudents.delete(id);
                     actionStatus.delete(id);
@@ -2655,7 +2703,7 @@
                         title: 'บันทึกไม่สำเร็จ',
                         text: res.error || 'กรุณาลองใหม่'
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
                 }
                 setTimeout(() => { 
                     checkedInStudents.delete(id); 
@@ -2671,7 +2719,7 @@
                         title: 'สแกนซ้ำ',
                         html: `คุณเช็คชื่อรอบนี้ไปแล้ว`
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองที่กล้อง</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
                 }
             }
         }
@@ -2804,7 +2852,6 @@
                     const t = subj.present + subj.late + subj.leaveP + subj.leaveS + subj.absent;
                     const p = (v) => t > 0 ? ((v / t) * 100).toFixed(1) + '%' : '0%';
 
-                    // 🟢 ใช้โครงสร้างปุ่มใหม่ (เอาตารางจาก summary มาใช้)
                     subjTbody.innerHTML += `
                         <tr class="hover:bg-gray-50 border-b border-gray-100 group">
                             <td class="p-2 md:p-3 border-b">
@@ -2913,7 +2960,7 @@
         }
         
         // ==========================================
-        // 🟢 ADMIN: SUMMARY REPORT (สรุปรายการเช็คชื่อ)
+        // ADMIN: SUMMARY REPORT (สรุปรายการเช็คชื่อ)
         // ==========================================
         async function fetchSummary() {
             const startInput = document.getElementById('summary-start-date').value;
@@ -3026,7 +3073,6 @@
                 const total = subj.present + subj.late + subj.leaveP + subj.leaveS + subj.absent;
                 const getPct = (val) => total > 0 ? ((val / total) * 100).toFixed(1) + '%' : '0%';
 
-                // 🟢 แก้ไขปุ่มในตารางนี้ให้คลิกได้บน Safari
                 tbody.innerHTML += `
                     <tr class="hover:bg-gray-50 border-b border-gray-100 group">
                         <td class="p-2 md:p-3 border-b">
@@ -3078,7 +3124,6 @@
             document.getElementById('summary-student-history-container').classList.add('hidden');
             document.getElementById('summary-student-container').classList.remove('hidden');
             
-            // 🟢 เปลี่ยนวิธีการโชว์ปุ่มให้รองรับมือถือ (ลบ class 'hidden' ออกโดยตรง)
             const btnBack = document.getElementById('btn-summary-back');
             if (btnBack) { btnBack.classList.remove('hidden'); btnBack.classList.add('inline-flex'); }
             const btnStudentBack = document.getElementById('btn-summary-student-back');
@@ -3111,7 +3156,6 @@
                 const total = stu.present + stu.late + stu.leaveP + stu.leaveS + stu.absent;
                 const getPct = (val) => total > 0 ? ((val / total) * 100).toFixed(1) + '%' : '0%';
 
-                // 🟢 แก้ไขปุ่มประวัติให้เป็นไอคอนคลิกได้บน Safari
                 tbody.innerHTML += `
                     <tr class="hover:bg-gray-50 border-b border-gray-100 group">
                         <td class="p-2 md:p-3 text-gray-600">${stu.id}</td>
@@ -3154,7 +3198,6 @@
             document.getElementById('summary-student-container').classList.add('hidden');
             document.getElementById('summary-student-history-container').classList.remove('hidden');
             
-            // 🟢 เปลี่ยนวิธีการโชว์ปุ่ม (ลบ class 'hidden' ออกโดยตรง)
             const btnBack = document.getElementById('btn-summary-back');
             if (btnBack) { btnBack.classList.add('hidden'); btnBack.classList.remove('inline-flex'); }
             const btnStudentBack = document.getElementById('btn-summary-student-back');
@@ -3215,7 +3258,6 @@
             document.getElementById('summary-student-container').classList.add('hidden');
             document.getElementById('summary-student-history-container').classList.add('hidden');
             
-            // 🟢 ซ่อนปุ่มย้อนกลับให้ถูกต้อง
             const btnBack = document.getElementById('btn-summary-back');
             if (btnBack) { btnBack.classList.add('hidden'); btnBack.classList.remove('inline-flex'); }
             const btnStudentBack = document.getElementById('btn-summary-student-back');
@@ -3234,7 +3276,6 @@
             document.getElementById('summary-student-container').classList.remove('hidden');
             document.getElementById('summary-student-history-container').classList.add('hidden');
             
-            // 🟢 แสดงปุ่มให้ถูกต้อง
             const btnBack = document.getElementById('btn-summary-back');
             if (btnBack) { btnBack.classList.remove('hidden'); btnBack.classList.add('inline-flex'); }
             const btnStudentBack = document.getElementById('btn-summary-student-back');
@@ -3773,21 +3814,17 @@
             let majorOptions = [];
             let yearOptions = [];
             
-            // สร้างฟังก์ชันเช็คเงื่อนไข ปวส. (มีวงเล็บ, มีคำว่า ปกติ, หรือ มีคำว่า ทวิภาคี)
             const isPws = (name) => {
                 const str = String(name);
                 return str.includes('(') || str.includes('ปกติ') || str.includes('ทวิภาคี');
             };
             
-            // สร้างตัวแปลง (Helper) ให้รองรับโครงสร้างข้อมูลทั้งแบบ String และ Array
             const extractName = (m) => Array.isArray(m) ? m[0] : m;
             
             if (level === 'ปวช.') {
-                // กรองเฉพาะสาขาที่ไม่เข้าเงื่อนไข ปวส.
                 majorOptions = globalMajorsList.filter(m => m && extractName(m) && !isPws(extractName(m))).map(m => extractName(m));
                 yearOptions = [1, 2, 3];
             } else if (level === 'ปวส.') {
-                // กรองเฉพาะสาขาที่เข้าเงื่อนไข ปวส.
                 majorOptions = globalMajorsList.filter(m => m && extractName(m) && isPws(extractName(m))).map(m => extractName(m));
                 yearOptions = [1, 2];
             }
@@ -3841,9 +3878,7 @@
                         </div>
                         <div>
                             <label class="text-sm font-bold text-gray-600">ชั้นปี</label>
-                            <select id="swal-st-year" class="swal2-input custom w-full m-0 text-base bg-white">
-                                <!-- Options will be populated by JS -->
-                            </select>
+                            <select id="swal-st-year" class="swal2-input custom w-full m-0 text-base bg-white"></select>
                         </div>
                         <div class="col-span-2">
                             <label class="text-sm font-bold text-gray-600">สาขาวิชา</label>
@@ -3868,7 +3903,7 @@
                         document.getElementById('swal-st-lname').value,
                         finalClass, 
                         document.getElementById('swal-st-dept').value,
-                        '' // ทิ้งช่องว่างให้ใบหน้า
+                        ''
                     ];
                     if(!rowData[1] || !rowData[3]) return Swal.showValidationMessage('กรุณากรอกรหัสและชื่อให้ครบถ้วน');
                     return { rowData, oldId: isEdit ? no : null };
@@ -3896,11 +3931,10 @@
                 const tbody = document.getElementById('preview-tbody');
                 tbody.innerHTML = '';
 
-                // ตรวจสอบว่าคอลัมน์แรกเป็น "เลขที่" หรือไม่ เพื่อความยืดหยุ่นในการรับไฟล์ Excel แบบเก่า/ใหม่
                 const header = jsonData[0];
                 let offset = 0;
                 if (header && (header[0] === 'เลขที่' || header[0] === 'no' || header[0] === 'No.')) {
-                    offset = 1; // ข้ามคอลัมน์แรกไป
+                    offset = 1;
                 }
 
                 for(let i = 1; i < jsonData.length; i++) {
@@ -3908,7 +3942,7 @@
                     if(!row[offset]) continue; 
                     
                     const st = {
-                        no: '', // เลขที่จะถูกรันตอนอัปโหลด
+                        no: '',
                         id: row[offset + 0] || '', prefix: row[offset + 1] || '',
                         firstName: row[offset + 2] || '', lastName: row[offset + 3] || '',
                         className: row[offset + 4] || '', major: row[offset + 5] || ''
@@ -3929,7 +3963,6 @@
             if(uploadDataCache.length === 0) return;
             Swal.fire({ title: 'กำลังนำเข้าข้อมูล...', text: 'อาจใช้เวลาสักครู่ ห้ามปิดหน้าต่าง', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             
-            // ดึงข้อมูลเพื่อรันเลขที่ต่อ
             const stdRes = await gasAPI('getTableData', { sheetName: 'นักเรียน' });
             let maxNo = 0;
             if (stdRes.success && stdRes.data) {
@@ -3939,7 +3972,6 @@
                 });
             }
             
-            // เพิ่มเลขที่เข้าไปให้แต่ละคน
             uploadDataCache.forEach(st => {
                 maxNo++;
                 st.no = maxNo;
@@ -4030,7 +4062,6 @@
                     const studentCount = rawIds ? rawIds.split(',').length : 0;
                     
                     const scheduleStr = row[4] ? String(row[4]).replace(/'/g, "\\'") : '';
-                    // แปลงเครื่องหมาย " เป็น &quot; เพื่อไม่ให้ไปตีกับ HTML ภายในปุ่ม onclick
                     const safeScheduleStr = scheduleStr.replace(/"/g, '&quot;');
                     
                     let scheduleDisplay = '<span class="text-gray-400 text-[10px]">ไม่ได้กำหนด</span>';
@@ -4069,7 +4100,6 @@
             }
         }
 
-        // 🟢 แก้ไขฟังก์ชันการเลือกนักเรียนจากรายคน เป็นการ "เลือกแบบกลุ่ม (ชั้น+สาขาวิชา)"
         async function openSubjectForm(id = '', name = '', teacherId = '', studentIdsStr = '', scheduleStr = '', chatId = '') {
             Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             
@@ -4088,7 +4118,6 @@
             let groupCheckboxes = '';
             
             if (studentsList.length > 0) {
-                // 1. จัดกลุ่มนักเรียนตาม ชั้น และ สาขาวิชา
                 const groups = {};
                 studentsList.forEach(s => {
                     const cName = s.className || 'ไม่ระบุชั้น';
@@ -4105,136 +4134,159 @@
                     groups[groupKey].studentIds.push(s.id);
                 });
 
-                // เรียงลำดับกลุ่มตามชื่อชั้นและสาขาวิชา (Sorting) เพื่อความเป็นระเบียบ
-                const sortedGroupKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+                const sortedKeys = Object.keys(groups).sort();
 
-                // 2. สร้าง Checkbox จากกลุ่ม
-                for (const key of sortedGroupKeys) {
-                    const group = groups[key];
-                    // ถ้าในกลุ่มนี้ มีนักเรียนอย่างน้อย 1 คนที่เคยถูกเลือกไว้ ให้ถือว่ากลุ่มนี้ถูกเลือก
-                    const isChecked = group.studentIds.some(stuId => selectedStudents.includes(stuId)) ? 'checked' : '';
+                sortedKeys.forEach(key => {
+                    const grp = groups[key];
+                    const isChecked = grp.studentIds.some(sid => selectedStudents.includes(sid));
                     
                     groupCheckboxes += `
-                        <label class="flex items-center space-x-3 p-3 hover:bg-gray-50 border-b border-gray-100 cursor-pointer transition">
-                            <!-- เก็บ Value เป็นรหัสนักเรียนทุกคนในกลุ่มเชื่อมด้วย , -->
-                            <input type="checkbox" class="swal-s-group-cb w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500" value="${group.studentIds.join(',')}" ${isChecked}>
-                            <span class="text-sm text-gray-700 font-medium">ชั้น: <span class="text-indigo-600">${group.className}</span> | สาขาวิชา: <span class="text-indigo-600">${group.major}</span> <span class="text-gray-500 font-normal ml-1">(${group.studentIds.length} คน)</span></span>
-                        </label>`;
-                }
+                        <label class="flex items-start gap-2.5 p-2.5 hover:bg-indigo-50 rounded-lg cursor-pointer border-b border-gray-100 last:border-b-0 transition">
+                            <input type="checkbox" class="swal-grp-cb mt-1 w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer shrink-0" value="${grp.studentIds.join(',')}" ${isChecked ? 'checked' : ''}>
+                            <div class="flex flex-col text-left leading-tight">
+                                <span class="font-bold text-gray-800 text-sm">${grp.className} - ${grp.major}</span>
+                                <span class="text-xs text-indigo-600 font-medium mt-0.5"><i class="fa-solid fa-users mr-1"></i>นักเรียนทั้งหมด ${grp.studentIds.length} คน</span>
+                            </div>
+                        </label>
+                    `;
+                });
             } else {
-                groupCheckboxes = '<p class="p-4 text-sm text-gray-500 text-center">ไม่พบข้อมูลนักเรียนในระบบ</p>';
+                groupCheckboxes = '<div class="text-center text-gray-400 py-6 text-sm">ยังไม่มีข้อมูลนักเรียนในระบบ</div>';
             }
 
-            let schedules = [];
-            try { if (scheduleStr) schedules = JSON.parse(scheduleStr); } catch(e){}
-            
-            window.generateScheduleRow = function(day = '', start = '', end = '') {
-                return `<div class="swal-schedule-row flex items-center gap-2 bg-gray-50 p-2 rounded border border-gray-200">
-                    <select class="sch-day p-1 border rounded text-xs w-full focus:outline-none">
-                        <option value="">เลือกวัน</option>
-                        <option value="1" ${day===1?'selected':''}>จันทร์</option>
-                        <option value="2" ${day===2?'selected':''}>อังคาร</option>
-                        <option value="3" ${day===3?'selected':''}>พุธ</option>
-                        <option value="4" ${day===4?'selected':''}>พฤหัสบดี</option>
-                        <option value="5" ${day===5?'selected':''}>ศุกร์</option>
-                        <option value="6" ${day===6?'selected':''}>เสาร์</option>
-                        <option value="0" ${day===0?'selected':''}>อาทิตย์</option>
-                    </select>
-                    <input type="time" class="sch-start p-1 border rounded text-xs w-full focus:outline-none" value="${start}">
-                    <span class="text-xs">-</span>
-                    <input type="time" class="sch-end p-1 border rounded text-xs w-full focus:outline-none" value="${end}">
-                    <button type="button" onclick="this.parentElement.remove()" class="text-red-500 hover:text-red-700 px-1"><i class="fa-solid fa-times"></i></button>
-                </div>`;
+            let parsedSchedules = [];
+            if (scheduleStr) {
+                try { parsedSchedules = JSON.parse(scheduleStr); } catch(e) {}
             }
-            
-            window.addScheduleRow = function() {
-                document.getElementById('swal-s-schedules').insertAdjacentHTML('beforeend', window.generateScheduleRow());
-            }
-
-            let scheduleHtml = `<div id="swal-s-schedules" class="space-y-2 mt-1">`;
-            schedules.forEach(sc => {
-                scheduleHtml += window.generateScheduleRow(sc.day, sc.start, sc.end);
-            });
-            scheduleHtml += `</div>
-            <button type="button" onclick="window.addScheduleRow()" class="mt-2 text-xs bg-indigo-50 text-indigo-600 px-2 py-1 rounded border border-indigo-200 hover:bg-indigo-100">+ เพิ่มวัน/เวลาสอน</button>`;
 
             const isEdit = id !== '';
             Swal.fire({
                 title: isEdit ? 'แก้ไขรายวิชา' : 'เพิ่มรายวิชา',
+                width: '650px',
                 html: `
-                    <div class="text-left space-y-3 px-2">
+                    <div class="text-left space-y-4 p-2 max-h-[75vh] overflow-y-auto custom-scrollbar">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-sm font-bold text-gray-700 block mb-1">รหัสวิชา *</label>
+                                <input id="swal-s-id" class="w-full px-3 py-2 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-indigo-500 transition ${isEdit ? 'bg-gray-100 text-gray-500' : ''}" placeholder="เช่น 20001-1001" value="${id}" ${isEdit ? 'readonly' : ''}>
+                            </div>
+                            <div>
+                                <label class="text-sm font-bold text-gray-700 block mb-1">ชื่อวิชา *</label>
+                                <input id="swal-s-name" class="w-full px-3 py-2 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-indigo-500 transition" placeholder="ระบุชื่อรายวิชา" value="${name}">
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-sm font-bold text-gray-700 block mb-1">ครูผู้สอน</label>
+                                <select id="swal-s-teacher" class="w-full px-3 py-2 border-2 border-gray-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 transition">
+                                    ${teacherOptions}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-sm font-bold text-gray-700 block mb-1"><i class="fa-brands fa-telegram text-blue-500"></i> Telegram Chat ID (แจ้งเตือนกลุ่ม)</label>
+                                <input id="swal-s-chatid" class="w-full px-3 py-2 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 transition text-sm" placeholder="เช่น -1001234567890" value="${chatId}">
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-indigo-100 rounded-xl p-3 bg-indigo-50/30">
+                            <div class="flex justify-between items-center mb-2">
+                                <label class="text-sm font-bold text-indigo-900"><i class="fa-regular fa-clock mr-1"></i> ตารางสอน / เวลาเรียน</label>
+                                <button type="button" onclick="addSwalScheduleRow()" class="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700 transition font-medium shadow-sm cursor-pointer">
+                                    <i class="fa-solid fa-plus"></i> เพิ่มคาบเรียน
+                                </button>
+                            </div>
+                            <div id="swal-schedule-list" class="space-y-2">
+                            </div>
+                            <p class="text-[11px] text-gray-500 mt-2">* หากไม่ได้กำหนด ระบบจะแสดงวิชานี้ให้เช็คชื่อได้ตลอดเวลา</p>
+                        </div>
+
                         <div>
-                            <label class="text-sm font-bold text-gray-600 block mb-1">รหัสวิชา</label>
-                            <input id="swal-s-id" class="swal2-input custom w-full m-0" placeholder="ห้ามซ้ำกับวิชาอื่น" value="${id}" ${isEdit ? 'readonly' : ''}>
-                        </div>
-                        <div>
-                            <label class="text-sm font-bold text-gray-600 block mb-1">ชื่อวิชา</label>
-                            <input id="swal-s-name" class="swal2-input custom w-full m-0" placeholder="ชื่อรายวิชา" value="${name}">
-                        </div>
-                        <div class="border-t border-gray-200 pt-2">
-                            <label class="text-sm font-bold text-gray-600 block">วัน/เวลาสอน (สำหรับเลือกวิชาอัตโนมัติ)</label>
-                            ${scheduleHtml}
-                        </div>
-                        <div class="border-t border-gray-200 pt-2">
-                            <label class="text-sm font-bold text-gray-600 block mb-1">Telegram Chat ID (ตัวเลือกเสริม)</label>
-                            <input id="swal-s-chatid" class="swal2-input custom w-full m-0" placeholder="เช่น -100123456789" value="${chatId}">
-                            <p class="text-[10px] text-gray-500 mt-1">เว้นว่างไว้หากไม่ต้องการส่งแจ้งเตือนเข้า Telegram</p>
-                        </div>
-                        <div class="border-t border-gray-200 pt-2">
-                            <label class="text-sm font-bold text-gray-600 block mb-1">ครูผู้สอน</label>
-                            <select id="swal-s-tid" class="swal2-input custom w-full m-0 text-base bg-white">${teacherOptions}</select>
-                        </div>
-                        <div class="pt-2">
-                            <label class="text-sm font-bold text-gray-600 block mb-2">กลุ่มเรียนในวิชานี้ (เลือกตามชั้นและสาขาวิชา)</label>
-                            <div class="h-48 overflow-y-auto border-2 border-gray-200 rounded-xl bg-white custom-scrollbar shadow-inner">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <label class="text-sm font-bold text-gray-700">เลือกกลุ่มเรียน (ชั้น/สาขา)</label>
+                                <div class="space-x-2 text-xs">
+                                    <button type="button" onclick="document.querySelectorAll('.swal-grp-cb').forEach(cb => cb.checked = true)" class="text-indigo-600 hover:underline font-medium cursor-pointer">เลือกทั้งหมด</button>
+                                    <span class="text-gray-300">|</span>
+                                    <button type="button" onclick="document.querySelectorAll('.swal-grp-cb').forEach(cb => cb.checked = false)" class="text-red-500 hover:underline font-medium cursor-pointer">ล้างการเลือก</button>
+                                </div>
+                            </div>
+                            <div class="border-2 border-gray-200 rounded-xl p-2 max-h-48 overflow-y-auto bg-gray-50/50 custom-scrollbar">
                                 ${groupCheckboxes}
                             </div>
                         </div>
                     </div>
                 `,
-                width: '600px',
-                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+                didOpen: () => {
+                    window.addSwalScheduleRow = function(day = 1, start = '08:30', end = '12:30') {
+                        const container = document.getElementById('swal-schedule-list');
+                        const row = document.createElement('div');
+                        row.className = "flex flex-wrap sm:flex-nowrap items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-sm schedule-row";
+                        row.innerHTML = `
+                            <select class="sc-day border border-gray-300 rounded-lg px-2 py-1 text-xs md:text-sm focus:outline-none focus:border-indigo-500 bg-white">
+                                <option value="1" ${day==1?'selected':''}>วันจันทร์</option>
+                                <option value="2" ${day==2?'selected':''}>วันอังคาร</option>
+                                <option value="3" ${day==3?'selected':''}>วันพุธ</option>
+                                <option value="4" ${day==4?'selected':''}>วันพฤหัสบดี</option>
+                                <option value="5" ${day==5?'selected':''}>วันศุกร์</option>
+                                <option value="6" ${day==6?'selected':''}>วันเสาร์</option>
+                                <option value="0" ${day==0?'selected':''}>วันอาทิตย์</option>
+                            </select>
+                            <div class="flex items-center gap-1 text-xs md:text-sm">
+                                <input type="time" class="sc-start border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500" value="${start}">
+                                <span class="text-gray-400">-</span>
+                                <input type="time" class="sc-end border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500" value="${end}">
+                            </div>
+                            <button type="button" onclick="this.parentElement.remove()" class="text-red-400 hover:text-red-600 p-1 ml-auto transition cursor-pointer" title="ลบคาบนี้">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        `;
+                        container.appendChild(row);
+                    };
+
+                    if (parsedSchedules.length > 0) {
+                        parsedSchedules.forEach(sc => window.addSwalScheduleRow(sc.day, sc.start, sc.end));
+                    }
+                },
+                showCancelButton: true, 
+                confirmButtonText: 'บันทึก', 
+                cancelButtonText: 'ยกเลิก',
+                confirmButtonColor: '#4f46e5',
                 preConfirm: () => {
-                    // 3. ดึงค่า ID ของนักเรียนทั้งหมดจากกลุ่มที่ถูกเลือก
-                    const checkedNodes = document.querySelectorAll('.swal-s-group-cb:checked');
-                    let allSelectedIds = [];
+                    const sId = document.getElementById('swal-s-id').value.trim();
+                    const sName = document.getElementById('swal-s-name').value.trim();
+                    const sTeacher = document.getElementById('swal-s-teacher').value;
+                    const sChatId = document.getElementById('swal-s-chatid').value.trim();
                     
-                    checkedNodes.forEach(cb => {
+                    const schedules = [];
+                    document.querySelectorAll('.schedule-row').forEach(row => {
+                        const d = parseInt(row.querySelector('.sc-day').value);
+                        const st = row.querySelector('.sc-start').value;
+                        const en = row.querySelector('.sc-end').value;
+                        if (st && en) {
+                            schedules.push({ day: d, start: st, end: en });
+                        }
+                    });
+                    const scheduleJsonStr = schedules.length > 0 ? JSON.stringify(schedules) : '';
+
+                    let selectedIds = [];
+                    document.querySelectorAll('.swal-grp-cb:checked').forEach(cb => {
                         if(cb.value) {
-                            allSelectedIds = allSelectedIds.concat(cb.value.split(','));
+                            selectedIds = selectedIds.concat(cb.value.split(','));
                         }
                     });
+                    selectedIds = [...new Set(selectedIds)];
                     
-                    // ลบ ID ซ้ำออกเผื่อในกรณีฉุกเฉิน
-                    allSelectedIds = [...new Set(allSelectedIds)];
-                    const selectedIds = allSelectedIds.length > 0 ? "'" + allSelectedIds.join(',') : "";
+                    const sIdsString = selectedIds.length > 0 ? "'" + selectedIds.join(',') : "";
                     
-                    const rows = document.querySelectorAll('.swal-schedule-row');
-                    let finalSchedules = [];
-                    rows.forEach(r => {
-                        let d = r.querySelector('.sch-day').value;
-                        let s = r.querySelector('.sch-start').value;
-                        let e = r.querySelector('.sch-end').value;
-                        if (d !== '' && s && e) {
-                            finalSchedules.push({day: parseInt(d), start: s, end: e});
-                        }
-                    });
+                    if(!sId || !sName) return Swal.showValidationMessage('กรุณากรอกรหัสวิชาและชื่อวิชา');
                     
-                    const rowData = [
-                        document.getElementById('swal-s-id').value,
-                        document.getElementById('swal-s-name').value,
-                        document.getElementById('swal-s-tid').value,
-                        selectedIds,
-                        JSON.stringify(finalSchedules),
-                        "",
-                        "",
-                        document.getElementById('swal-s-chatid').value
-                    ];
-                    if(!rowData[0] || !rowData[1]) return Swal.showValidationMessage('กรุณากรอกรหัสวิชาและชื่อวิชาให้ครบ');
-                    return { rowData, oldId: isEdit ? id : null };
+                    return { rowData: [sId, sName, sTeacher, sIdsString, scheduleJsonStr, '', '', sChatId], oldId: isEdit ? id : null };
                 }
             }).then((result) => {
-                if (result.isConfirmed) saveData('รายวิชา', result.value.rowData, result.value.oldId, loadSubjects);
+                if (result.isConfirmed) saveData('รายวิชา', result.value.rowData, result.value.oldId, () => {
+                    loadSubjects();
+                    if (isAdminLoggedIn) loadTeacherSubjectsForPublic(); 
+                });
             });
         }
 
@@ -4247,18 +4299,14 @@
             tbody.innerHTML = '';
             if(res.success && res.data.length > 0) {
                 res.data.forEach(row => {
-                    const roleBadge = row[4] === 'ผู้ดูแลระบบ' 
-                        ? '<span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-xs font-bold"><i class="fa-solid fa-user-shield mr-1"></i> ผู้ดูแลระบบ</span>'
-                        : '<span class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold"><i class="fa-solid fa-chalkboard-user mr-1"></i> ครู</span>';
-                    
                     tbody.innerHTML += `
                         <tr class="hover:bg-gray-50 border-b border-gray-100">
                             <td class="p-3 text-gray-700 font-medium">${row[0]}</td>
                             <td class="p-3 text-gray-800">${row[1]}</td>
-                            <td class="p-3 text-gray-600">${row[2]}</td>
-                            <td class="p-3 text-center">${roleBadge}</td>
+                            <td class="p-3 text-gray-500">${row[2]}</td>
+                            <td class="p-3 text-center"><span class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs font-bold">${row[4] || 'ครู'}</span></td>
                             <td class="p-3 text-center">
-                                <button onclick="openTeacherForm('${row[0]}','${row[1]}','${row[2]}','${row[3]}','${row[4] || 'ครู'}')" class="text-blue-500 hover:text-blue-700 mr-3"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="openTeacherForm('${row[0]}','${row[1]}','${row[2]}','${row[3]}','${row[4]}')" class="text-blue-500 hover:text-blue-700 mr-3"><i class="fa-solid fa-pen-to-square"></i></button>
                                 <button onclick="deleteData('ครู', '${row[0]}', '${row[0]}')" class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
                             </td>
                         </tr>
@@ -4269,18 +4317,18 @@
             }
         }
 
-        function openTeacherForm(id = '', name = '', user = '', pass = '', role = 'ครู') {
+        function openTeacherForm(id='', name='', user='', pass='', role='ครู') {
             const isEdit = id !== '';
             Swal.fire({
-                title: isEdit ? 'แก้ไขข้อมูลครู' : 'เพิ่มข้อมูลครู',
+                title: isEdit ? 'แก้ไขข้อมูลครู' : 'เพิ่มครูใหม่',
                 html: `
-                    <input id="swal-t-id" class="swal2-input custom w-[80%]" placeholder="รหัสครู (ห้ามซ้ำ)" value="${id}" ${isEdit ? 'readonly' : ''}>
-                    <input id="swal-t-name" class="swal2-input custom w-[80%]" placeholder="ชื่อ-สกุล" value="${name}">
-                    <input id="swal-t-user" class="swal2-input custom w-[80%]" placeholder="Username สำหรับ Login" value="${user}">
-                    <input id="swal-t-pass" class="swal2-input custom w-[80%]" type="password" placeholder="Password" value="${pass}">
-                    <select id="swal-t-role" class="swal2-input custom w-[80%] bg-white text-gray-700">
-                        <option value="ครู" ${role === 'ครู' ? 'selected' : ''}>บทบาท: ครู</option>
-                        <option value="ผู้ดูแลระบบ" ${role === 'ผู้ดูแลระบบ' ? 'selected' : ''}>บทบาท: ผู้ดูแลระบบ</option>
+                    <input id="swal-t-id" class="swal2-input custom w-[80%]" placeholder="รหัสครู *" value="${id}" ${isEdit ? 'readonly' : ''}>
+                    <input id="swal-t-name" class="swal2-input custom w-[80%]" placeholder="ชื่อ-สกุล *" value="${name}">
+                    <input id="swal-t-user" class="swal2-input custom w-[80%]" placeholder="Username (เข้าสู่ระบบ) *" value="${user}">
+                    <input id="swal-t-pass" type="password" class="swal2-input custom w-[80%]" placeholder="Password *" value="${pass}">
+                    <select id="swal-t-role" class="swal2-input custom w-[80%] text-base bg-white">
+                        <option value="ครู" ${role==='ครู'?'selected':''}>ครู</option>
+                        <option value="ผู้ดูแลระบบ" ${role==='ผู้ดูแลระบบ'?'selected':''}>ผู้ดูแลระบบ</option>
                     </select>
                 `,
                 showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
@@ -4290,103 +4338,118 @@
                         document.getElementById('swal-t-user').value, document.getElementById('swal-t-pass').value,
                         document.getElementById('swal-t-role').value
                     ];
-                    if(!rowData[0] || !rowData[1] || !rowData[2] || !rowData[3]) return Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบถ้วน');
+                    if(!rowData[0] || !rowData[1] || !rowData[2] || !rowData[3]) return Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบ');
                     return { rowData, oldId: isEdit ? id : null };
                 }
             }).then((result) => {
-                if (result.isConfirmed) saveData('ครู', result.value.rowData, result.value.oldId, loadTeachers);
+                if (result.isConfirmed) saveData('ครู', result.value.rowData, result.value.oldId, () => {
+                    loadTeachers();
+                    fetchTeachersGlobal(); 
+                });
             });
         }
+        
+        // ==========================================
+        // ADMIN: SYSTEM SETTINGS & LOGO UPLOAD
+        // ==========================================
+        let pendingLogoBase64 = null;
 
-        // ==========================================
-        // SYSTEM SETTINGS
-        // ==========================================
+        function previewLogo(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            if (file.size > 5 * 1024 * 1024) {
+                Swal.fire('ข้อผิดพลาด', 'ไฟล์โลโก้ต้องมีขนาดไม่เกิน 5MB', 'error');
+                event.target.value = '';
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                pendingLogoBase64 = e.target.result;
+                const previewEl = document.getElementById('setting-logo-preview');
+                const iconEl = document.getElementById('setting-logo-icon');
+                previewEl.src = pendingLogoBase64;
+                previewEl.classList.remove('hidden');
+                iconEl.classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
         async function loadSystemSettings() {
             const res = await gasAPI('getSettings');
-            if (res.success) {
-                document.getElementById('setting-telegram-token').value = res.data.telegramToken || '';
-                document.getElementById('setting-telegram-delay').value = res.data.telegramDelay || 30;
+            if (res.success && res.data) {
+                const tokenEl = document.getElementById('setting-telegram-token');
+                const delayEl = document.getElementById('setting-telegram-delay');
+                const schoolNameEl = document.getElementById('setting-school-name');
+
+                if (tokenEl) tokenEl.value = res.data.telegramToken || '';
+                if (delayEl) delayEl.value = res.data.telegramDelay || 30;
                 
                 if (res.data.schoolName) {
-                    document.getElementById('setting-school-name').value = res.data.schoolName;
+                    if (schoolNameEl) schoolNameEl.value = res.data.schoolName;
                     updateSchoolNameUI(res.data.schoolName);
                 }
-                
+
                 if (res.data.schoolLogo) {
                     updateSchoolLogoUI(res.data.schoolLogo);
                 }
             }
         }
 
-        function previewLogo(event) {
-            const file = event.target.files[0];
-            if (file) {
-                if (file.size > 5 * 1024 * 1024) {
-                    Swal.fire('ขนาดไฟล์เกิน', 'กรุณาอัปโหลดรูปภาพขนาดไม่เกิน 5MB', 'warning');
-                    event.target.value = '';
-                    return;
-                }
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const previewEl = document.getElementById('setting-logo-preview');
-                    const iconEl = document.getElementById('setting-logo-icon');
-                    previewEl.src = e.target.result;
-                    previewEl.classList.remove('hidden');
-                    iconEl.classList.add('hidden');
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-
         async function saveSystemSettings() {
-            const token = document.getElementById('setting-telegram-token').value;
-            const delay = document.getElementById('setting-telegram-delay').value;
-            const sName = document.getElementById('setting-school-name').value;
-            const logoFile = document.getElementById('setting-school-logo').files[0];
+            const token = document.getElementById('setting-telegram-token').value.trim();
+            const delay = parseInt(document.getElementById('setting-telegram-delay').value) || 30;
+            const schoolName = document.getElementById('setting-school-name').value.trim();
             
-            Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            Swal.fire({ title: 'กำลังบันทึก...', text: 'กำลังอัปโหลดโลโก้และบันทึกการตั้งค่า...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             
-            let logoBase64 = null;
-            if (logoFile) {
-                logoBase64 = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onload = (e) => resolve(e.target.result);
-                    reader.readAsDataURL(logoFile);
-                });
-            }
-
-            const payload = {
-                telegramToken: token,
+            const payload = { 
+                telegramToken: token, 
                 telegramDelay: delay,
-                schoolName: sName
+                schoolName: schoolName
             };
-            if (logoBase64) payload.schoolLogo = logoBase64;
+
+            if (pendingLogoBase64) {
+                payload.schoolLogo = pendingLogoBase64;
+            }
 
             const res = await gasAPI('saveSettings', payload);
+            
             if (res.success) {
-                Swal.fire('สำเร็จ', 'บันทึกการตั้งค่าระบบเรียบร้อย', 'success');
-                if (sName) updateSchoolNameUI(sName);
-                if (logoFile) {
-                    const previewEl = document.getElementById('setting-logo-preview');
-                    if(previewEl && previewEl.src) updateSchoolLogoUI(previewEl.src);
+                if (schoolName) updateSchoolNameUI(schoolName);
+                if (pendingLogoBase64) {
+                    updateSchoolLogoUI(pendingLogoBase64);
+                    pendingLogoBase64 = null; 
+                    document.getElementById('setting-school-logo').value = '';
                 }
+                Swal.fire('สำเร็จ', res.message, 'success');
             } else {
-                Swal.fire('ข้อผิดพลาด', res.error, 'error');
+                Swal.fire('ข้อผิดพลาด', res.error || 'บันทึกไม่สำเร็จ', 'error');
             }
         }
-
+        
         async function changeAdminPassword() {
-            const oldP = document.getElementById('setting-old-pass').value;
-            const newP = document.getElementById('setting-new-pass').value;
-            const confP = document.getElementById('setting-confirm-pass').value;
-
-            if(!oldP || !newP || !confP) return Swal.fire('แจ้งเตือน', 'กรุณากรอกข้อมูลรหัสผ่านให้ครบ', 'warning');
-            if(newP !== confP) return Swal.fire('แจ้งเตือน', 'รหัสผ่านใหม่ไม่ตรงกัน', 'warning');
-
-            Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            const res = await gasAPI('changePassword', { userId: loggedInUser.id, oldPassword: oldP, newPassword: newP });
-            if (res.success) {
-                Swal.fire('สำเร็จ', 'เปลี่ยนรหัสผ่านเรียบร้อย', 'success');
+            const oldPass = document.getElementById('setting-old-pass').value;
+            const newPass = document.getElementById('setting-new-pass').value;
+            const confirmPass = document.getElementById('setting-confirm-pass').value;
+            
+            if(!oldPass || !newPass || !confirmPass) {
+                return Swal.fire('แจ้งเตือน', 'กรุณากรอกข้อมูลรหัสผ่านให้ครบทุกช่อง', 'warning');
+            }
+            if(newPass !== confirmPass) {
+                return Swal.fire('ข้อผิดพลาด', 'รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน', 'error');
+            }
+            
+            Swal.fire({ title: 'กำลังอัปเดตรหัสผ่าน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const res = await gasAPI('changePassword', { 
+                userId: loggedInUser ? loggedInUser.id : 'admin', 
+                oldPassword: oldPass, 
+                newPassword: newPass 
+            });
+            
+            if(res.success) {
+                Swal.fire('สำเร็จ', res.message, 'success');
                 document.getElementById('setting-old-pass').value = '';
                 document.getElementById('setting-new-pass').value = '';
                 document.getElementById('setting-confirm-pass').value = '';
@@ -4395,36 +4458,59 @@
             }
         }
 
-        // ==========================================
-        // GENERIC CRUD API WRAPPER
-        // ==========================================
-        async function saveData(sheetName, rowData, oldId, callback) {
+        // ฟังก์ชันกลาง Save & Delete
+        async function saveData(sheetName, rowData, oldId, reloadCallback) {
             Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            
+            if (!oldId && sheetName === 'นักเรียน') {
+                const stdRes = await gasAPI('getTableData', { sheetName: 'นักเรียน' });
+                let maxNo = 0;
+                if (stdRes.success && stdRes.data) {
+                    stdRes.data.forEach(row => {
+                        let currentNo = parseInt(row[0], 10);
+                        if (!isNaN(currentNo) && currentNo > maxNo) {
+                            maxNo = currentNo;
+                        }
+                    });
+                }
+                rowData[0] = maxNo + 1;
+            }
+
             const res = await gasAPI('saveRowData', { sheetName, rowData, oldId });
             if(res.success) {
-                Swal.fire('สำเร็จ', res.message, 'success');
-                if(callback) callback();
+                Swal.fire({ icon: 'success', title: res.message, timer: 1500, showConfirmButton: false });
+                reloadCallback();
             } else {
                 Swal.fire('ข้อผิดพลาด', res.error, 'error');
             }
         }
 
-        function deleteData(sheetName, id, displayTitle) {
+        function deleteData(sheetName, id, displayName = id) {
             Swal.fire({
-                title: 'ยืนยันการลบ?',
-                text: `คุณต้องการลบข้อมูล "${displayTitle}" ใช่หรือไม่?`,
-                icon: 'warning',
-                showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ใช่, ลบเลย!', cancelButtonText: 'ยกเลิก'
+                title: `ยืนยันการลบข้อมูล ${displayName}?`, text: "หากลบแล้วจะไม่สามารถกู้คืนได้", icon: 'warning',
+                showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก'
             }).then(async (result) => {
                 if (result.isConfirmed) {
                     Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
                     const res = await gasAPI('deleteRowData', { sheetName, id });
                     if(res.success) {
-                        Swal.fire('ลบสำเร็จ', res.message, 'success');
-                        if (sheetName === 'นักเรียน') { loadStudentsTable(); fetchStudents(); }
-                        else if (sheetName === 'สาขาวิชา') { loadMajorsTable(); fetchMajorsGlobal(); }
-                        else if (sheetName === 'รายวิชา') loadSubjects();
-                        else if (sheetName === 'ครู') loadTeachers();
+                        Swal.fire('ลบสำเร็จ', '', 'success');
+                        if(sheetName==='นักเรียน') {
+                            loadStudentsTable();
+                            fetchStudents(); 
+                        }
+                        if(sheetName==='สาขาวิชา') {
+                            loadMajorsTable();
+                            fetchMajorsGlobal();
+                        }
+                        if(sheetName==='รายวิชา') {
+                            loadSubjects();
+                            if (isAdminLoggedIn) loadTeacherSubjectsForPublic(); 
+                        }
+                        if(sheetName==='ครู') {
+                            loadTeachers();
+                            fetchTeachersGlobal();
+                        }
                     } else {
                         Swal.fire('ข้อผิดพลาด', res.error, 'error');
                     }
