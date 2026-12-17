@@ -4586,6 +4586,8 @@
                 spVideo.srcObject.getTracks().forEach(track => track.stop());
                 spVideo.srcObject = null;
             }
+            const spCanvas = document.getElementById('student-portal-canvas');
+            if (spCanvas) spCanvas.remove();
         }
 
         function startStudentPortalCamera() {
@@ -4619,6 +4621,18 @@
                         statusEl.className = 'p-3 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 font-bold text-sm';
                         spIsConfirming = false;
 
+                        // สร้าง Canvas สำหรับวาดกรอบใบหน้าทับบนวิดีโอ
+                        const oldCanvas = document.getElementById('student-portal-canvas');
+                        if (oldCanvas) oldCanvas.remove();
+
+                        const spCanvas = faceapi.createCanvasFromMedia(spVideo);
+                        spCanvas.id = 'student-portal-canvas';
+                        spCanvas.classList.add('face-canvas');
+                        spVideo.parentElement.appendChild(spCanvas);
+
+                        const displaySize = { width: spVideo.videoWidth, height: spVideo.videoHeight };
+                        faceapi.matchDimensions(spCanvas, displaySize);
+
                         async function detectLoop() {
                             if (spIsConfirming || !spVideo.srcObject) return;
                             try {
@@ -4626,16 +4640,47 @@
                                     .withFaceLandmarks()
                                     .withFaceDescriptor();
 
+                                const ctx = spCanvas.getContext('2d');
+                                ctx.clearRect(0, 0, spCanvas.width, spCanvas.height);
+
                                 if (detection) {
+                                    const resizedDetection = faceapi.resizeResults(detection, displaySize);
+                                    const box = resizedDetection.detection.box;
                                     const match = spMatcher.findBestMatch(detection.descriptor);
+
+                                    let label = 'ไม่พบข้อมูลในระบบ';
+                                    let boxColor = 'red';
+                                    let matchedStuInfo = null;
+
                                     if (match.label !== 'unknown') {
-                                        const [stuId] = match.label.split('|');
-                                        const stuInfo = studentsList.find(s => String(s.id) === String(stuId));
-                                        if (stuInfo) {
-                                            spIsConfirming = true;
-                                            confirmStudentIdentityPopup(stuInfo);
-                                            return;
+                                        const [stuId, stuName] = match.label.split('|');
+                                        matchedStuInfo = studentsList.find(s => String(s.id) === String(stuId));
+                                        if (matchedStuInfo) {
+                                            label = stuName;
+                                            boxColor = '#10b981';
                                         }
+                                    }
+
+                                    // กลับด้านกรอบซ้าย-ขวาให้ตรงกับภาพกระจก (กล้องหน้า)
+                                    let drawBoxConfig;
+                                    if (spFacingMode === 'user') {
+                                        drawBoxConfig = {
+                                            x: displaySize.width - (box.x + box.width),
+                                            y: box.y,
+                                            width: box.width,
+                                            height: box.height
+                                        };
+                                    } else {
+                                        drawBoxConfig = box;
+                                    }
+
+                                    const drawBox = new faceapi.draw.DrawBox(drawBoxConfig, { label: label, boxColor: boxColor });
+                                    drawBox.draw(spCanvas);
+
+                                    if (matchedStuInfo) {
+                                        spIsConfirming = true;
+                                        confirmStudentIdentityPopup(matchedStuInfo);
+                                        return;
                                     }
                                 }
                             } catch (e) {
