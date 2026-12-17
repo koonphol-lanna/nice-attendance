@@ -275,6 +275,11 @@
                 <p class="text-gray-600 mb-4">กรุณามองกล้องเพื่อยืนยันตัวตนและดูประวัติการเข้าเรียนของคุณ</p>
                 <div class="video-wrapper mb-4">
                     <video id="student-portal-video" autoplay muted playsinline class="mirror"></video>
+                    <div id="sp-camera-overlay" class="absolute inset-0 bg-gray-900/85 backdrop-blur-sm flex flex-col items-center justify-center text-white z-20 p-4 transition-opacity duration-300">
+                        <div class="w-12 h-12 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+                        <p id="sp-overlay-text" class="font-bold text-base">กำลังเตรียมระบบ AI และเปิดกล้อง...</p>
+                        <p class="text-xs text-gray-300 mt-1">การเข้าใช้งานครั้งแรกอาจใช้เวลา 5-15 วินาที</p>
+                    </div>
                 </div>
                 <div id="student-portal-status" class="p-3 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 font-bold text-sm md:text-base">
                     กำลังเตรียมระบบกล้องและ AI...
@@ -4553,6 +4558,16 @@
             document.getElementById('student-portal-scan').classList.remove('hidden');
             document.getElementById('student-portal-result').classList.add('hidden');
 
+            const statusEl = document.getElementById('student-portal-status');
+            const overlay = document.getElementById('sp-camera-overlay');
+            const overlayText = document.getElementById('sp-overlay-text');
+            if (overlay) overlay.classList.remove('hidden');
+            if (overlayText) overlayText.innerText = 'กำลังโหลดโมเดล AI สแกนใบหน้า (1/2)...';
+            if (statusEl) {
+                statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังดาวน์โหลดโมเดล AI กรุณารอสักครู่...';
+                statusEl.className = 'p-3 bg-amber-50 text-amber-700 rounded-xl border border-amber-200 font-bold text-sm';
+            }
+
             await ensureModelsLoaded();
             startStudentPortalCamera();
         }
@@ -4593,9 +4608,15 @@
         function startStudentPortalCamera() {
             const spVideo = document.getElementById('student-portal-video');
             const statusEl = document.getElementById('student-portal-status');
+            const overlay = document.getElementById('sp-camera-overlay');
+            const overlayText = document.getElementById('sp-overlay-text');
+
+            if (overlay) overlay.classList.remove('hidden');
+            if (overlayText) overlayText.innerText = 'กำลังเตรียมข้อมูลใบหน้าและเปิดกล้อง (2/2)...';
 
             const registered = studentsList.filter(s => s.descriptor);
             if (registered.length === 0) {
+                if (overlay) overlay.classList.add('hidden');
                 statusEl.innerText = 'ยังไม่มีข้อมูลใบหน้านักเรียนในระบบ';
                 statusEl.className = 'p-3 bg-red-50 text-red-600 rounded-xl border border-red-200 font-bold text-sm';
                 return;
@@ -4609,6 +4630,9 @@
                 spVideo.classList.add('no-mirror');
             }
 
+            statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังขอสิทธิ์และเปิดกล้องมือถือ...';
+            statusEl.className = 'p-3 bg-blue-50 text-blue-700 rounded-xl border border-blue-200 font-bold text-sm';
+
             const labeled = registered.map(s => new faceapi.LabeledFaceDescriptors(`${s.id}|${s.name}`, [new Float32Array(JSON.parse(s.descriptor))]));
             const spMatcher = new faceapi.FaceMatcher(labeled, 0.45);
 
@@ -4617,6 +4641,7 @@
                     spVideo.srcObject = stream;
                     spVideo.onloadedmetadata = () => {
                         spVideo.play();
+                        if (overlay) overlay.classList.add('hidden');
                         statusEl.innerText = 'พร้อมสแกน! กรุณามองกล้องเพื่อยืนยันตัวตน...';
                         statusEl.className = 'p-3 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 font-bold text-sm';
                         spIsConfirming = false;
@@ -4694,6 +4719,7 @@
                     };
                 })
                 .catch(() => {
+                    if (overlay) overlay.classList.add('hidden');
                     statusEl.innerText = 'ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตการใช้งานกล้อง';
                     statusEl.className = 'p-3 bg-red-50 text-red-600 rounded-xl border border-red-200 font-bold text-sm';
                 });
