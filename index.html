@@ -169,6 +169,14 @@
                     <button onclick="doLogin(true)" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl transition shadow-lg mt-2 flex justify-center items-center gap-2 transform hover:scale-[1.02]">
                         <i class="fa-solid fa-arrow-right-to-bracket"></i> เข้าสู่ระบบครูผู้สอน
                     </button>
+                    <div class="relative flex py-2 items-center">
+                        <div class="flex-grow border-t border-gray-200"></div>
+                        <span class="flex-shrink mx-3 text-xs text-gray-400">สำหรับนักเรียน/นักศึกษา</span>
+                        <div class="flex-grow border-t border-gray-200"></div>
+                    </div>
+                    <button onclick="openStudentPortal()" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold py-3 rounded-xl transition flex justify-center items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-face-viewfinder"></i> สแกนใบหน้าเช็คประวัติการเข้าเรียน
+                    </button>
                 </div>
             </div>
 
@@ -245,6 +253,56 @@
                             </ul>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- STUDENT SELF-CHECK PORTAL VIEW -->
+        <!-- ========================================== -->
+        <div id="view-student-portal" class="hidden animate-fade-in max-w-4xl mx-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl md:text-2xl font-bold text-gray-800">
+                    <i class="fa-solid fa-user-graduate text-emerald-600 mr-2"></i>ตรวจสอบข้อมูลการเข้าเรียน
+                </h2>
+                <button onclick="exitStudentPortal()" class="text-gray-500 hover:text-gray-700 bg-white px-3 py-1.5 rounded-xl border border-gray-200 text-sm font-medium shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-arrow-left mr-1"></i> กลับหน้าหลัก
+                </button>
+            </div>
+
+            <!-- ขั้นตอนที่ 1: กล้องสแกนยืนยันตัวตน -->
+            <div id="student-portal-scan" class="glass-card p-6 text-center">
+                <p class="text-gray-600 mb-4">กรุณามองกล้องเพื่อยืนยันตัวตนและดูประวัติการเข้าเรียนของคุณ</p>
+                <div class="video-wrapper mb-4">
+                    <video id="student-portal-video" autoplay muted playsinline class="mirror"></video>
+                </div>
+                <div id="student-portal-status" class="p-3 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 font-bold text-sm md:text-base">
+                    กำลังเตรียมระบบกล้องและ AI...
+                </div>
+                <button onclick="switchStudentPortalCamera()" class="mt-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer">
+                    <i class="fa-solid fa-camera-rotate mr-1"></i> สลับกล้อง
+                </button>
+            </div>
+
+            <!-- ขั้นตอนที่ 2: แสดงสรุปผลการเข้าเรียนแยกตามรายวิชา -->
+            <div id="student-portal-result" class="hidden space-y-4">
+                <div class="glass-card p-5 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                        <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider">ข้อมูลนักศึกษา</div>
+                        <div class="text-xl font-extrabold text-gray-800" id="sp-stu-name">-</div>
+                        <div class="text-sm text-gray-600 mt-1">
+                            <span class="font-bold">รหัส:</span> <span id="sp-stu-id">-</span> |
+                            <span class="font-bold">ชั้น:</span> <span id="sp-stu-class">-</span> |
+                            <span class="font-bold">แผนก:</span> <span id="sp-stu-major">-</span>
+                        </div>
+                    </div>
+                    <button onclick="resetStudentPortalScan()" class="bg-white hover:bg-gray-50 text-emerald-700 border border-emerald-300 px-4 py-2 rounded-xl text-sm font-bold shadow-sm cursor-pointer shrink-0">
+                        <i class="fa-solid fa-rotate-right mr-1"></i> สแกนคนอื่น
+                    </button>
+                </div>
+
+                <div id="sp-subjects-container" class="space-y-4">
+                    <!-- รายวิชาจะถูกสร้างด้วย JavaScript -->
                 </div>
             </div>
         </div>
@@ -1581,7 +1639,13 @@
                 document.getElementById('global-loader').classList.add('hidden');
                 document.getElementById('view-public').classList.remove('hidden');
                 
-                switchView('public'); 
+                // ตรวจสอบว่าเข้ามาผ่าน QR Link ของนักเรียน (?mode=student) หรือไม่
+                const urlParams = new URLSearchParams(window.location.search);
+                if (urlParams.get('mode') === 'student') {
+                    openStudentPortal();
+                } else {
+                    switchView('public'); 
+                }
 
                 // โหลดโมเดล AI เบื้องหลังอย่างเงียบๆ
                 loadingModelsPromise = Promise.all([
@@ -4470,6 +4534,261 @@
                         Swal.fire('ข้อผิดพลาด', res.error, 'error');
                     }
                 }
+            });
+        }
+
+        // ==========================================
+        // STUDENT SELF-CHECK PORTAL LOGIC
+        // ==========================================
+        let spScanTimeout = null;
+        let spFacingMode = 'user';
+        let spIsConfirming = false;
+
+        async function openStudentPortal() {
+            stopCamera();
+            stopStudentPortalCamera();
+            document.getElementById('view-public').classList.add('hidden');
+            document.getElementById('view-admin').classList.add('hidden');
+            document.getElementById('view-student-portal').classList.remove('hidden');
+            document.getElementById('student-portal-scan').classList.remove('hidden');
+            document.getElementById('student-portal-result').classList.add('hidden');
+
+            await ensureModelsLoaded();
+            startStudentPortalCamera();
+        }
+
+        function exitStudentPortal() {
+            stopStudentPortalCamera();
+            document.getElementById('view-student-portal').classList.add('hidden');
+            switchView('public');
+        }
+
+        function resetStudentPortalScan() {
+            document.getElementById('student-portal-result').classList.add('hidden');
+            document.getElementById('student-portal-scan').classList.remove('hidden');
+            spIsConfirming = false;
+            startStudentPortalCamera();
+        }
+
+        function switchStudentPortalCamera() {
+            spFacingMode = spFacingMode === 'user' ? 'environment' : 'user';
+            stopStudentPortalCamera();
+            startStudentPortalCamera();
+        }
+
+        function stopStudentPortalCamera() {
+            if (spScanTimeout) {
+                clearTimeout(spScanTimeout);
+                spScanTimeout = null;
+            }
+            const spVideo = document.getElementById('student-portal-video');
+            if (spVideo && spVideo.srcObject) {
+                spVideo.srcObject.getTracks().forEach(track => track.stop());
+                spVideo.srcObject = null;
+            }
+        }
+
+        function startStudentPortalCamera() {
+            const spVideo = document.getElementById('student-portal-video');
+            const statusEl = document.getElementById('student-portal-status');
+
+            const registered = studentsList.filter(s => s.descriptor);
+            if (registered.length === 0) {
+                statusEl.innerText = 'ยังไม่มีข้อมูลใบหน้านักเรียนในระบบ';
+                statusEl.className = 'p-3 bg-red-50 text-red-600 rounded-xl border border-red-200 font-bold text-sm';
+                return;
+            }
+
+            if (spFacingMode === 'user') {
+                spVideo.classList.add('mirror');
+                spVideo.classList.remove('no-mirror');
+            } else {
+                spVideo.classList.remove('mirror');
+                spVideo.classList.add('no-mirror');
+            }
+
+            const labeled = registered.map(s => new faceapi.LabeledFaceDescriptors(`${s.id}|${s.name}`, [new Float32Array(JSON.parse(s.descriptor))]));
+            const spMatcher = new faceapi.FaceMatcher(labeled, 0.45);
+
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: spFacingMode } })
+                .then(stream => {
+                    spVideo.srcObject = stream;
+                    spVideo.onloadedmetadata = () => {
+                        spVideo.play();
+                        statusEl.innerText = 'พร้อมสแกน! กรุณามองกล้องเพื่อยืนยันตัวตน...';
+                        statusEl.className = 'p-3 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 font-bold text-sm';
+                        spIsConfirming = false;
+
+                        async function detectLoop() {
+                            if (spIsConfirming || !spVideo.srcObject) return;
+                            try {
+                                const detection = await faceapi.detectSingleFace(spVideo, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+                                    .withFaceLandmarks()
+                                    .withFaceDescriptor();
+
+                                if (detection) {
+                                    const match = spMatcher.findBestMatch(detection.descriptor);
+                                    if (match.label !== 'unknown') {
+                                        const [stuId] = match.label.split('|');
+                                        const stuInfo = studentsList.find(s => String(s.id) === String(stuId));
+                                        if (stuInfo) {
+                                            spIsConfirming = true;
+                                            confirmStudentIdentityPopup(stuInfo);
+                                            return;
+                                        }
+                                    }
+                                }
+                            } catch (e) {
+                                console.warn('SP detect warn:', e);
+                            }
+                            if (!spIsConfirming && spVideo.srcObject) {
+                                spScanTimeout = setTimeout(detectLoop, 180);
+                            }
+                        }
+                        detectLoop();
+                    };
+                })
+                .catch(() => {
+                    statusEl.innerText = 'ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตการใช้งานกล้อง';
+                    statusEl.className = 'p-3 bg-red-50 text-red-600 rounded-xl border border-red-200 font-bold text-sm';
+                });
+        }
+
+        function confirmStudentIdentityPopup(stuInfo) {
+            Swal.fire({
+                title: 'ยืนยันตัวตนของคุณ',
+                icon: 'question',
+                html: `
+                    <div class="text-left bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-2 text-sm">
+                        <div><span class="font-bold text-gray-600">รหัสนักศึกษา:</span> <span class="text-indigo-700 font-bold">${stuInfo.id}</span></div>
+                        <div><span class="font-bold text-gray-600">ชื่อ-สกุล:</span> <span class="text-gray-800 font-bold">${stuInfo.name}</span></div>
+                        <div><span class="font-bold text-gray-600">ระดับชั้น:</span> ${stuInfo.className || '-'}</div>
+                        <div><span class="font-bold text-gray-600">แผนกวิชา:</span> ${stuInfo.major || '-'}</div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: '<i class="fa-solid fa-check mr-1"></i> ใช่, ดูข้อมูลการเข้าเรียน',
+                cancelButtonText: 'ไม่ใช่ฉัน (สแกนใหม่)',
+                confirmButtonColor: '#059669',
+                allowOutsideClick: false
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    stopStudentPortalCamera();
+                    loadStudentAttendanceSummary(stuInfo);
+                } else {
+                    spIsConfirming = false;
+                    startStudentPortalCamera();
+                }
+            });
+        }
+
+        async function loadStudentAttendanceSummary(stuInfo) {
+            document.getElementById('sp-stu-id').innerText = stuInfo.id;
+            document.getElementById('sp-stu-name').innerText = stuInfo.name;
+            document.getElementById('sp-stu-class').innerText = stuInfo.className || '-';
+            document.getElementById('sp-stu-major').innerText = stuInfo.major || '-';
+
+            document.getElementById('student-portal-scan').classList.add('hidden');
+            document.getElementById('student-portal-result').classList.remove('hidden');
+
+            const container = document.getElementById('sp-subjects-container');
+            container.innerHTML = `<div class="loader"></div>`;
+
+            const [subjRes, attRes] = await Promise.all([
+                gasAPI('getTableData', { sheetName: 'รายวิชา' }),
+                gasAPI('getTableData', { sheetName: 'เช็คชื่อ' })
+            ]);
+
+            if (!subjRes.success || !attRes.success) {
+                container.innerHTML = `<div class="glass-card p-6 text-center text-red-500 font-bold">ไม่สามารถโหลดข้อมูลได้ กรุณาลองใหม่</div>`;
+                return;
+            }
+
+            const allSubjects = subjRes.data || [];
+            const allAtt = attRes.data || [];
+
+            // กรองเฉพาะรายวิชาที่นักเรียนคนนี้ลงทะเบียน
+            const enrolledSubjects = allSubjects.filter(s => {
+                const rawIds = s[3] ? String(s[3]).replace(/^'/, '') : '';
+                const ids = rawIds ? rawIds.split(',').map(x => x.trim()) : [];
+                return ids.includes(String(stuInfo.id).trim());
+            });
+
+            if (enrolledSubjects.length === 0) {
+                container.innerHTML = `<div class="glass-card p-6 text-center text-gray-500">ไม่พบรายวิชาที่ลงทะเบียนเรียน</div>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            enrolledSubjects.forEach((subj, idx) => {
+                const fullName = `${subj[0]} - ${subj[1]}`;
+                const teacherName = globalTeacherMap[String(subj[2]).trim()] || subj[2] || '-';
+
+                // หาวันที่ทั้งหมดที่มีการเรียนการสอนในวิชานี้
+                const subjAttAll = allAtt.filter(r => r[5] === fullName);
+                const uniqueDates = [...new Set(subjAttAll.map(r => String(r[0]).trim()))].sort((a, b) => {
+                    const da = a.split('/').reverse().join('');
+                    const db = b.split('/').reverse().join('');
+                    return db.localeCompare(da);
+                });
+
+                let present = 0, late = 0, leaveP = 0, leaveS = 0, absent = 0;
+                const historyRows = [];
+
+                uniqueDates.forEach(dateStr => {
+                    const rec = subjAttAll.find(r => String(r[0]).trim() === dateStr && String(r[2]).trim() === String(stuInfo.id).trim());
+                    const status = rec ? (rec[4] || 'มาเรียน') : 'ขาดเรียน';
+                    const time = rec ? (rec[1] || '-') : '-';
+
+                    if (status === 'มาเรียน') present++;
+                    else if (status === 'มาสาย') late++;
+                    else if (status === 'ลากิจ') leaveP++;
+                    else if (status === 'ลาป่วย') leaveS++;
+                    else absent++;
+
+                    historyRows.push({ date: dateStr, time, status });
+                });
+
+                const total = present + late + leaveP + leaveS + absent;
+                const pct = (v) => total > 0 ? ((v / total) * 100).toFixed(1) + '%' : '0%';
+
+                const historyHtml = historyRows.length > 0
+                    ? historyRows.map(h => `
+                        <tr class="border-b border-gray-100 text-xs md:text-sm">
+                            <td class="p-2">${h.date}</td>
+                            <td class="p-2 text-gray-500">${h.time}</td>
+                            <td class="p-2 text-center"><span class="status-${h.status} px-2 py-0.5 rounded-full font-bold text-xs">${h.status}</span></td>
+                        </tr>`).join('')
+                    : `<tr><td colspan="3" class="p-4 text-center text-gray-400 text-xs">ยังไม่มีประวัติการเช็คชื่อ</td></tr>`;
+
+                container.innerHTML += `
+                    <div class="glass-card p-5 border border-gray-100">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                            <div>
+                                <div class="font-bold text-gray-800 text-base md:text-lg">${subj[1]}</div>
+                                <div class="text-xs text-gray-500">รหัสวิชา: ${subj[0]} | ครูผู้สอน: ${teacherName} | เรียนไปแล้ว ${total} ครั้ง</div>
+                            </div>
+                            <button onclick="document.getElementById('sp-hist-${idx}').classList.toggle('hidden')" class="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg cursor-pointer shrink-0">
+                                <i class="fa-solid fa-clock-rotate-left mr-1"></i> ดูประวัติรายวัน
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-5 gap-2 text-center text-xs">
+                            <div class="bg-green-50 p-2 rounded-xl border border-green-100"><div class="text-green-700 font-bold">มาเรียน</div><div class="text-lg font-extrabold text-green-600">${present}</div><div class="text-[10px] text-green-700">${pct(present)}</div></div>
+                            <div class="bg-amber-50 p-2 rounded-xl border border-amber-100"><div class="text-amber-700 font-bold">มาสาย</div><div class="text-lg font-extrabold text-amber-600">${late}</div><div class="text-[10px] text-amber-700">${pct(late)}</div></div>
+                            <div class="bg-blue-50 p-2 rounded-xl border border-blue-100"><div class="text-blue-700 font-bold">ลากิจ</div><div class="text-lg font-extrabold text-blue-600">${leaveP}</div><div class="text-[10px] text-blue-700">${pct(leaveP)}</div></div>
+                            <div class="bg-purple-50 p-2 rounded-xl border border-purple-100"><div class="text-purple-700 font-bold">ลาป่วย</div><div class="text-lg font-extrabold text-purple-600">${leaveS}</div><div class="text-[10px] text-purple-700">${pct(leaveS)}</div></div>
+                            <div class="bg-red-50 p-2 rounded-xl border border-red-100"><div class="text-red-700 font-bold">ขาดเรียน</div><div class="text-lg font-extrabold text-red-600">${absent}</div><div class="text-[10px] text-red-700">${pct(absent)}</div></div>
+                        </div>
+                        <div id="sp-hist-${idx}" class="hidden mt-4 border-t pt-3 max-h-60 overflow-y-auto custom-scrollbar">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-gray-50 text-gray-600 text-xs">
+                                    <tr><th class="p-2">วันที่</th><th class="p-2">เวลา</th><th class="p-2 text-center">สถานะ</th></tr>
+                                </thead>
+                                <tbody>${historyHtml}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             });
         }
     </script>
