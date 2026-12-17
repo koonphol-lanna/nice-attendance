@@ -2347,7 +2347,7 @@
                 }
                 if(btnSwitchCam) btnSwitchCam.classList.remove('hidden');
                 document.getElementById('checkin-ui').classList.remove('hidden');
-                document.getElementById('cam-title').innerText = "มองกล้องและพยักหน้าเพื่อเช็คชื่อ";
+                document.getElementById('cam-title').innerText = "มองกล้องเพื่อเช็คชื่อ";
                 actionStatus.clear();
                 
                 await ensureModelsLoaded();
@@ -2483,7 +2483,7 @@
 
             faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.45); 
             
-            resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! (โหลดข้อมูล ${registeredStudents.length} คน) กรุณามองกล้องและพยักหน้า</p>`;
+            resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! (โหลดข้อมูล ${registeredStudents.length} คน) กรุณามองกล้อง</p>`;
             
             startVideo(() => { startDetection(); });
         }
@@ -2527,56 +2527,11 @@
                         if (label !== 'unknown') {
                             const [id, name] = label.split('|');
                             let displayLabel = name; 
-                            
-                            if (!actionStatus.has(id)) {
-                                actionStatus.set(id, { basePitch: null, hasNoddedDown: false, passed: false });
-                            }
 
-                            let liveness = actionStatus.get(id);
-                            let pitch = getHeadPitchRatio(landmarks);
-
-                            if (liveness.basePitch === null) {
-                                liveness.basePitch = pitch;
-                            }
-
-                            if (!liveness.passed) {
-                                const pitchDiff = pitch - liveness.basePitch;
-
-                                // ขั้นตอนที่ 1: ตรวจจับจังหวะก้มหน้าลง (ค่า pitch เพิ่มขึ้นจากฐาน >= 0.045)
-                                if (!liveness.hasNoddedDown) {
-                                    if (pitchDiff > 0.045) {
-                                        liveness.hasNoddedDown = true;
-                                    } else {
-                                        if (pitch < liveness.basePitch) {
-                                            liveness.basePitch = pitch;
-                                        }
-                                        boxColor = '#f59e0b';
-                                        displayLabel = "กรุณาพยักหน้า 1 ครั้ง...";
-                                        if (!checkedInStudents.has(id)) {
-                                            document.getElementById('result-box').innerHTML = `
-                                                <div class="w-full text-center bg-orange-50 p-4 rounded-xl border border-orange-200 shadow-sm">
-                                                    <p class="text-orange-600 text-lg font-bold animate-pulse">🙇‍♂️ คุณ ${name}</p>
-                                                    <p class="text-gray-600 font-medium mt-1">กรุณา <b>"พยักหน้า (ก้มแล้วเงย)"</b> 1 ครั้งเพื่อยืนยันตัวตน</p>
-                                                </div>
-                                            `;
-                                        }
-                                    }
-                                } else {
-                                    // ขั้นตอนที่ 2: ตรวจจับจังหวะเงยหน้ากลับขึ้นมาระดับปกติ
-                                    if (pitchDiff < 0.025) {
-                                        liveness.passed = true;
-                                    } else {
-                                        boxColor = '#3b82f6';
-                                        displayLabel = "เงยหน้าขึ้นระดับปกติ...";
-                                    }
-                                }
-                            }
-
-                            if (liveness.passed) {
-                                boxColor = '#10b981';
-                                displayLabel = name; 
-                                triggerAttendance(id, name);
-                            }
+                            // ปิดการตรวจจับการพยักหน้า: เช็คชื่อทันทีเมื่อพบใบหน้าตรงกัน
+                            boxColor = '#10b981';
+                            displayLabel = name; 
+                            triggerAttendance(id, name);
                             
                             label = displayLabel; 
                         } else {
@@ -2639,7 +2594,7 @@
                             title: 'ไม่มีชื่อในวิชานี้',
                             html: `<b>${id}</b><br>${studentInfo.name}`
                         });
-                        resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
+                        resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้อง</p>`;
                     }
                     return; 
                 }
@@ -2661,7 +2616,7 @@
                         html: `<b>${id}</b><br>${studentInfo.name}`
                     });
                     
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้อง</p>`;
 
                     const emptyListMsg = document.getElementById('empty-list-msg');
                     if(emptyListMsg) emptyListMsg.style.display = 'none';
@@ -2693,7 +2648,7 @@
                         title: 'เช็คชื่อซ้ำ',
                         html: `<b>${studentInfo.name}</b><br><span class="text-sm text-gray-500">บันทึกข้อมูลไปแล้วในวันนี้</span>`
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้อง</p>`;
                 } else {
                     checkedInStudents.delete(id);
                     actionStatus.delete(id);
@@ -2703,7 +2658,7 @@
                         title: 'บันทึกไม่สำเร็จ',
                         text: res.error || 'กรุณาลองใหม่'
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้อง</p>`;
                 }
                 setTimeout(() => { 
                     checkedInStudents.delete(id); 
@@ -2719,7 +2674,7 @@
                         title: 'สแกนซ้ำ',
                         html: `คุณเช็คชื่อรอบนี้ไปแล้ว`
                     });
-                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้องและพยักหน้า</p>`;
+                    resultBox.innerHTML = `<p class="text-green-600 text-lg font-bold">พร้อมเช็คชื่อ! กรุณามองกล้อง</p>`;
                 }
             }
         }
