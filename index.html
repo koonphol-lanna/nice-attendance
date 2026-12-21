@@ -2368,7 +2368,8 @@
             }
             
             document.getElementById('video-container').classList.add('hidden');
-            document.getElementById('camera-off-placeholder').classList.remove('hidden');
+            const camOffPlaceholder = document.getElementById('camera-off-placeholder');
+            if (camOffPlaceholder) camOffPlaceholder.classList.remove('hidden');
             document.getElementById('register-ui').classList.add('hidden');
             document.getElementById('checkin-ui').classList.add('hidden');
             
@@ -2391,7 +2392,7 @@
                 if(btnSwitchCam) btnSwitchCam.classList.add('hidden');
             } else if(mode === 'register') {
                 document.getElementById('video-container').classList.remove('hidden');
-                document.getElementById('camera-off-placeholder').classList.add('hidden');
+                if (camOffPlaceholder) camOffPlaceholder.classList.add('hidden');
                 if(btnReg) {
                     btnReg.classList.replace('bg-white', 'bg-indigo-600');
                     btnReg.classList.replace('text-gray-700', 'text-white');
@@ -2411,7 +2412,7 @@
                 
             } else if (mode === 'checkin') {
                 document.getElementById('video-container').classList.remove('hidden');
-                document.getElementById('camera-off-placeholder').classList.add('hidden');
+                if (camOffPlaceholder) camOffPlaceholder.classList.add('hidden');
                 if(btnChk) {
                     btnChk.classList.replace('bg-white', 'bg-red-500'); 
                     btnChk.classList.replace('text-gray-700', 'text-white');
