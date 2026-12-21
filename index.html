@@ -215,12 +215,10 @@
                         <h2 class="text-xl font-bold mb-4 text-center" id="cam-title">กล้องปิดการใช้งาน</h2>
                         <div id="video-container" class="video-wrapper hidden">
                             <video id="video" autoplay muted playsinline></video>
-                        </div>
-                        <div id="camera-off-placeholder" class="relative mx-auto w-full max-w-[600px] rounded-[16px] overflow-hidden bg-gray-900 flex items-center justify-center shadow-[0_15px_35px_rgba(0,0,0,0.2)]" style="height: 450px;">
-                            <div class="text-center text-gray-400">
-                                <i class="fa-solid fa-video-slash text-6xl mb-4"></i>
-                                <p class="text-lg">กล้องยังไม่เปิดการใช้งาน</p>
-                                <p class="text-sm mt-2">คลิกปุ่มด้านบน เพื่อเริ่มใช้งาน</p>
+                            <div id="teacher-camera-overlay" class="absolute inset-0 bg-gray-900/85 backdrop-blur-sm flex flex-col items-center justify-center text-white z-20 p-4 hidden">
+                                <div class="w-12 h-12 border-4 border-green-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+                                <p id="teacher-overlay-text" class="font-bold text-base">กำลังเตรียมระบบ AI และเปิดกล้อง...</p>
+                                <p class="text-xs text-gray-300 mt-1">การเข้าใช้งานครั้งแรกอาจใช้เวลา 5-15 วินาที</p>
                             </div>
                         </div>
                         
@@ -2402,6 +2400,11 @@
                 document.getElementById('register-ui').classList.remove('hidden');
                 document.getElementById('cam-title').innerText = "ลงทะเบียนใบหน้าใหม่";
                 actionStatus.clear();
+
+                const tOverlay = document.getElementById('teacher-camera-overlay');
+                const tOverlayText = document.getElementById('teacher-overlay-text');
+                if (tOverlay) tOverlay.classList.remove('hidden');
+                if (tOverlayText) tOverlayText.innerText = 'กำลังโหลดโมเดล AI (1/2)...';
                 
                 await ensureModelsLoaded();
                 startVideo(); 
@@ -2418,6 +2421,11 @@
                 document.getElementById('checkin-ui').classList.remove('hidden');
                 document.getElementById('cam-title').innerText = "มองกล้องเพื่อเช็คชื่อ";
                 actionStatus.clear();
+
+                const tOverlay = document.getElementById('teacher-camera-overlay');
+                const tOverlayText = document.getElementById('teacher-overlay-text');
+                if (tOverlay) tOverlay.classList.remove('hidden');
+                if (tOverlayText) tOverlayText.innerText = 'กำลังโหลดโมเดล AI (1/3)...';
                 
                 await ensureModelsLoaded();
                 await setupFaceMatcher(); 
@@ -2425,6 +2433,11 @@
         }
 
         function startVideo(onReadyCallback = null) {
+            const tOverlay = document.getElementById('teacher-camera-overlay');
+            const tOverlayText = document.getElementById('teacher-overlay-text');
+            if (tOverlay) tOverlay.classList.remove('hidden');
+            if (tOverlayText) tOverlayText.innerText = currentMode === 'checkin' ? 'กำลังเปิดกล้อง (3/3)...' : 'กำลังเปิดกล้อง (2/2)...';
+
             if (currentFacingMode === 'user') {
                 video.classList.add('mirror');
                 video.classList.remove('no-mirror');
@@ -2438,10 +2451,12 @@
                     video.srcObject = stream; 
                     video.onloadedmetadata = () => {
                         video.play();
+                        if (tOverlay) tOverlay.classList.add('hidden');
                         if (onReadyCallback) onReadyCallback();
                     };
                 })
                 .catch(err => {
+                    if (tOverlay) tOverlay.classList.add('hidden');
                     const rb = document.getElementById('result-box');
                     if(rb) rb.innerHTML = `<p class="text-red-500 font-bold">กรุณาอนุญาตการเข้าถึงกล้อง</p>`;
                     Swal.fire('ข้อผิดพลาด', 'กรุณาอนุญาตการเข้าถึงกล้อง', 'error');
@@ -2458,6 +2473,8 @@
                 video.srcObject.getTracks().forEach(track => track.stop());
                 video.srcObject = null;
             }
+            const tOverlay = document.getElementById('teacher-camera-overlay');
+            if (tOverlay) tOverlay.classList.add('hidden');
             const canvas = document.querySelector('canvas.face-canvas');
             if (canvas) canvas.remove();
         }
@@ -2527,6 +2544,10 @@
 
         async function setupFaceMatcher() {
             const resultBox = document.getElementById('result-box');
+            const tOverlay = document.getElementById('teacher-camera-overlay');
+            const tOverlayText = document.getElementById('teacher-overlay-text');
+            if (tOverlay) tOverlay.classList.remove('hidden');
+            if (tOverlayText) tOverlayText.innerText = 'กำลังเตรียมข้อมูลใบหน้าในรายวิชา (2/3)...';
             resultBox.innerHTML = `<p class="text-gray-600 text-lg">กำลังเตรียมข้อมูลใบหน้าเฉพาะนักเรียนในรายวิชานี้...</p>`;
             
             // กรองเฉพาะนักเรียนที่มีรายชื่อในวิชานี้ และลงทะเบียนใบหน้าแล้ว
@@ -2534,6 +2555,7 @@
             if (activeSubject && activeSubjectStudents.length > 0) {
                 targetStudents = studentsList.filter(s => activeSubjectStudents.includes(s.id));
             } else if (activeSubject && activeSubjectStudents.length === 0) {
+                if (tOverlay) tOverlay.classList.add('hidden');
                 resultBox.innerHTML = `<p class="text-red-500 font-bold">รายวิชานี้ยังไม่มีรายชื่อนักเรียนลงทะเบียน</p>`;
                 return;
             }
@@ -2541,6 +2563,7 @@
             const registeredStudents = targetStudents.filter(s => s.descriptor);
             
             if (registeredStudents.length === 0) {
+                if (tOverlay) tOverlay.classList.add('hidden');
                 resultBox.innerHTML = `<p class="text-red-500 font-bold">ยังไม่มีนักเรียนในรายวิชานี้ลงทะเบียนใบหน้า กรุณาลงทะเบียนก่อน</p>`;
                 return;
             }
